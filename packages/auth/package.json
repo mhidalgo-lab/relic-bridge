@@ -29,6 +29,6 @@
   "dependencies": {
     "@relic-bridge/core": "workspace:*",
     "@relic-bridge/storage": "workspace:*",
-    "jose": "6.2.18"
+    "jose": "6.2.19"
   }
 }

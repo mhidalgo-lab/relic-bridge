@@ -40,6 +40,11 @@
       "dependencyDashboardApproval": true
     },
     {
+      "description": "P8-124: @types/node follows the oldest Node the packages support (engines >=24.11), so the typings never offer an API that Node 24 lacks. Raise it with engines.node.",
+      "matchPackageNames": ["@types/node"],
+      "allowedVersions": "<25"
+    },
+    {
       "description": "P8-115: lefthook 2.2.2 was published to npm by hand without the provenance of 2.2.1 (pnpm trustPolicy no-downgrade refuses it). Hold it; take the next release once it is published with provenance again.",
       "matchPackageNames": ["lefthook"],
       "allowedVersions": "!/^2\\.2\\.2$/"

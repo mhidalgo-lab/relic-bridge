@@ -234,7 +234,7 @@ jq -n --arg k "$NR_KEY" '{label:"main", region:"US", apiKey:$k}' |
 ## Docker
 
 The image is `ghcr.io/mhidalgo-lab/relic-bridge` (linux/amd64 and linux/arm64), published with each GitHub Release as
-`:<version>` (and `:latest` for stable releases). **No image is published yet**: it is published with the first release, 0.7.0, which the examples below use, so until then build the image yourself (see the end of this section). It is built from distroless Node 24: no shell, no package manager, runs as
+`:<version>` (and `:latest` for stable releases). **No image is published yet**: it is published with the first release, 0.7.0, which the examples below use, so until then build the image yourself (see the end of this section). It is built from distroless Node 26: no shell, no package manager, runs as
 uid/gid `65532`, and works with a read-only root filesystem. Its entrypoint is the CLI, so everything in this guide
 applies: `docker run IMAGE keys generate`, `docker run IMAGE serve`, `docker exec CONTAINER /nodejs/bin/node /app/dist/index.mjs db backup /data/backup.db`.
 
@@ -344,7 +344,8 @@ Creating, storing, backing up and rotating the master key: [secrets](secrets.md)
 Take a [backup](#back-it-up) first, then deploy the new version: `npm install -g relic-bridge@<version>` and restart the
 service, or a new image tag for Docker. From a source checkout (a build you made yourself, or the Cloudflare Worker),
 check out the release tag, then install and redeploy:
-`git fetch --tags && git checkout v<version>`, `corepack enable && pnpm install`, and rebuild (or `pnpm cf:setup` for
+`git fetch --tags && git checkout v<version>`, `corepack enable && pnpm install` (on Node 25 or later, run
+`npm install --global corepack` first), and rebuild (or `pnpm cf:setup` for
 the Worker); do not follow `main`. **Reconnect your MCP clients afterwards**: they keep the
 tool list from before the upgrade, and a stateless server can't tell them it changed (Claude Code: `/mcp`; see
 [troubleshooting](troubleshooting.md)). Steps per mode, rollback and version notes: [upgrading](upgrading.md); what a

@@ -12,7 +12,8 @@ how we work. AI coding agents: also read [`AGENTS.md`](AGENTS.md).
 
 ## Development setup
 
-Requirements: **Node.js ≥ 24.11** (see `.nvmrc`) and **pnpm** via Corepack.
+Requirements: **Node.js ≥ 24.11** (`.nvmrc` pins the current LTS, 26) and **pnpm** via Corepack. Node 25 and later no
+longer bundle Corepack: run `npm install --global corepack` once before `corepack enable`.
 
 ```sh
 corepack enable

@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "1.2.4",
-    "@hono/zod-openapi": "1.6.3",
+    "@hono/zod-openapi": "1.6.4",
     "@modelcontextprotocol/server": "2.4.0",
     "@relic-bridge/admin-ui": "workspace:*",
     "@relic-bridge/auth": "workspace:*",

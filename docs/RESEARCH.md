@@ -513,7 +513,8 @@ and known issues before Phase 1.
   the transitive `zod` 4.6.5 (`@anthropic-ai/sdk`, `@cloudflare/vitest-plugin`) to 4.6.7 (GHSA-mrhx-c7xc-m3w5). No
   shipped artifact contains `undici`; the shipped packages already pinned `zod` 4.6.7.
 - Same approach on 2026-12-07: `ws` overridden to 8.23.1 (miniflare via `wrangler` 4.166.0 and
-  `@cloudflare/vitest-plugin` 1.9.0 pins 8.21.0; GHSA-37g9-w4hg-h9qr, high) until wrangler 4.171.0 lands, and the
+  `@cloudflare/vitest-plugin` 1.9.0 pins 8.21.0; GHSA-37g9-w4hg-h9qr, high) until wrangler 4.171.0 lands (#381; the
+  override was removed once miniflare pinned 8.23.1 itself), and the
   lockfile's `cross-spawn` refreshed from 7.0.6 to 7.1.2 (GHSA-ghv9-86vm-4v8m critical, GHSA-m6qr-m48x-3xhh and
   GHSA-w3gc-668g-rf8f high; all Windows command or argument injection). `cross-spawn` comes from
   `@modelcontextprotocol/client` (`^7.0.5`), which is a dev dependency of the CLI, core and Worker, so no override is

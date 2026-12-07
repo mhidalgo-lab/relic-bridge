@@ -13,7 +13,7 @@ the first time it boots).
 ## Path A: setup script (recommended, from a clone)
 
 ```sh
-corepack enable && pnpm install
+corepack enable && pnpm install                             # Node 25+: npm install --global corepack first
 pnpm --filter @relic-bridge/worker exec wrangler login      # opens a browser once
 pnpm cf:setup --plan free                                   # or --plan paid; --dry-run shows the steps only
 ```

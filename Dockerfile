@@ -1,15 +1,17 @@
 # relic-bridge server image (P2-11). Multi-stage; the runtime stage is distroless (no shell, no package manager) and
 # runs as a non-root user. Base images are pinned by digest; Renovate updates them.
 
-ARG NODE_BUILD_IMAGE=node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143
-ARG NODE_RUNTIME_IMAGE=gcr.io/distroless/nodejs24-debian13:nonroot@sha256:205ca5a5517c7c6177471aa27774daa918e87e291796688877eded3b01e3f8b6
+ARG NODE_BUILD_IMAGE=node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
+ARG NODE_RUNTIME_IMAGE=gcr.io/distroless/nodejs26-debian13:nonroot@sha256:856db4bb580bcae43603aeba041fb63ed778add6d65a48a09dcdf6005a271b2c
 
 # Runs on the builder's own architecture: the production dependencies are pure JavaScript, so a multi-arch build
 # needs no emulation (the runtime stage only copies files).
 FROM --platform=$BUILDPLATFORM ${NODE_BUILD_IMAGE} AS build
 WORKDIR /src
-# pnpm from the `packageManager` field of package.json (corepack ships with Node 24).
-RUN corepack enable
+# pnpm from the `packageManager` field of package.json. Node 25+ no longer bundles corepack (P8-124), so install a
+# pinned release from npm first; corepack then fetches exactly the pnpm version `packageManager` names.
+RUN npm install --global --no-fund --no-audit corepack@0.36.0 \
+ && corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY apps/cli/package.json apps/cli/
 COPY packages/admin-ui/package.json packages/admin-ui/

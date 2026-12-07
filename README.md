@@ -136,7 +136,7 @@ The same pages are published as a searchable site at <https://mhidalgo-lab.githu
 ## Development
 
 ```sh
-corepack enable && pnpm install
+corepack enable && pnpm install      # Node 25+: npm install --global corepack first
 pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```
 

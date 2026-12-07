@@ -558,6 +558,11 @@ and known issues before Phase 1.
 
 - `gcr.io/distroless/nodejs24-debian13:nonroot` (uid 65532) ships Node 24 at `/nodejs/bin/node` with `node:sqlite`; no shell,
   so the `HEALTHCHECK` is a Node one-liner. `node:24-trixie-slim` provides corepack for the pnpm version in `packageManager`.
+- P8-124 (2026-12-07): the image moved to Node 26 (LTS): `node:26-trixie-slim` and `gcr.io/distroless/nodejs26-debian13:nonroot`,
+  same `/nodejs/bin/node` path and uid. Node 25 and later no longer bundle corepack (`corepack enable` exits 127 in
+  `node:26-trixie-slim`; seen in Renovate PR #393), so the build stage installs `corepack@0.36.0` from npm first
+  (engines `>=26.0.0` supported). The npm package keeps `engines.node >=24.11.0`; `@types/node` stays on 24 so typings
+  never offer an API the oldest supported Node lacks.
 - The production dependencies of `relic-bridge` are pure JavaScript, so the build stage runs on the builder's
   architecture (`FROM --platform=$BUILDPLATFORM`) and the arm64 image needs no QEMU.
 - `pnpm deploy --legacy` (no `inject-workspace-packages`) produces the production tree; the workspace packages are bundled

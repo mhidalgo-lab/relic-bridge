@@ -25,7 +25,7 @@ overrides:
   # Dev-only advisories (THREAT_MODEL T18, P8-10). Pinned to the first patched release until the parents catch up.
   # miniflare (wrangler, @cloudflare/vitest-plugin) pins sharp 0.35.4; no miniflare release pins >= 0.35.5 yet
   # (GHSA-wq5f-xc86-pv6w, librsvg). sharp is not in any shipped artifact.
-  sharp: 0.35.5
+  sharp: 0.35.6
   # @changesets/cli > launch-editor (GHSA-pqg4-j6r4-53mv).
   shell-quote: 1.12.0
   # vite/postcss/jsdom/css-tree (GHSA-68fv-2mgg-jv7q).

@@ -512,6 +512,12 @@ and known issues before Phase 1.
   GHSA-xjj6-f33q-929c, GHSA-4w7w-5xrc-9h26, GHSA-2m5v-pch6-74hx, GHSA-qrxm-fqhp-jwvm and four moderate advisories, and
   the transitive `zod` 4.6.5 (`@anthropic-ai/sdk`, `@cloudflare/vitest-plugin`) to 4.6.7 (GHSA-mrhx-c7xc-m3w5). No
   shipped artifact contains `undici`; the shipped packages already pinned `zod` 4.6.7.
+- Same approach on 2026-12-07: `ws` overridden to 8.23.1 (miniflare via `wrangler` 4.166.0 and
+  `@cloudflare/vitest-plugin` 1.9.0 pins 8.21.0; GHSA-37g9-w4hg-h9qr, high) until wrangler 4.171.0 lands, and the
+  lockfile's `cross-spawn` refreshed from 7.0.6 to 7.1.2 (GHSA-ghv9-86vm-4v8m critical, GHSA-m6qr-m48x-3xhh and
+  GHSA-w3gc-668g-rf8f high; all Windows command or argument injection). `cross-spawn` comes from
+  `@modelcontextprotocol/client` (`^7.0.5`), which is a dev dependency of the CLI, core and Worker, so no override is
+  needed and neither package is in a shipped artifact.
 - Sources: npm registry metadata; orm.drizzle.team docs (SQLite column types, indexes & constraints).
 
 ## 9. WebCrypto AES-GCM and HKDF (P2-03, checked 2026-10-03)

@@ -40,9 +40,6 @@ overrides:
   'undici@>=8.0.0 <8.12.2': 8.13.1
   # @anthropic-ai/sdk (dev) and @cloudflare/vitest-plugin resolve zod 4.6.5 (GHSA-mrhx-c7xc-m3w5); packages pin 4.6.7.
   'zod@<4.6.6': 4.6.7
-  # miniflare 5.20261119.0-beta (wrangler 4.166.0, @cloudflare/vitest-plugin 1.9.0) pins ws 8.21.0 (GHSA-37g9-w4hg-h9qr,
-  # pong memory exhaustion). Dev only; drop once wrangler >= 4.171.0 (miniflare pins ws 8.23.1) lands.
-  'ws@>=8.0.0 <8.23.0': 8.23.1
 minimumReleaseAgeExclude:
   # Renovate security update: @hono/node-server@2.1.6
   - "@hono/node-server@2.1.6"

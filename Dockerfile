@@ -1,7 +1,7 @@
 # relic-bridge server image (P2-11). Multi-stage; the runtime stage is distroless (no shell, no package manager) and
 # runs as a non-root user. Base images are pinned by digest; Renovate updates them.
 
-ARG NODE_BUILD_IMAGE=node:24-trixie-slim@sha256:fe9b16c1666f3b5c89aa27efb5a1233e29767d135bbd3c7afb167b58387c9e7f
+ARG NODE_BUILD_IMAGE=node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143
 ARG NODE_RUNTIME_IMAGE=gcr.io/distroless/nodejs24-debian13:nonroot@sha256:205ca5a5517c7c6177471aa27774daa918e87e291796688877eded3b01e3f8b6
 
 # Runs on the builder's own architecture: the production dependencies are pure JavaScript, so a multi-arch build

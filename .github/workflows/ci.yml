@@ -5,6 +5,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # P8-123: the weekly run and manual runs cover the macOS/Windows matrix outside pull requests.
+  schedule:
+    - cron: '29 4 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -48,8 +52,11 @@ jobs:
 
   # P2-02: the SQLite adapter and the CLI's `db backup` on every OS the CLI supports (node:sqlite has no native build).
   # P2-03: WebCrypto (auth) and `keys rotate` on the same OSes.
+  # P8-123: not on pull requests. macOS runners are scarce; when Renovate rebases many PRs at once the jobs sat queued
+  # for most of an hour and were cancelled without starting. Pushes to main, the weekly run and manual runs cover it.
   sqlite-os:
     name: SQLite adapter (${{ matrix.os }}, Node 24)
+    if: github.event_name != 'pull_request'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:

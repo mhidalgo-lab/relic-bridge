@@ -34,6 +34,15 @@ describe('scheduled workflows (P4-24)', () => {
   });
 });
 
+describe('macOS/Windows matrix (P8-123)', () => {
+  it('runs on pushes to main, weekly and on demand, never on pull requests', () => {
+    const on = triggers('ci');
+    expect(Object.keys(on).sort()).toEqual(['pull_request', 'push', 'schedule', 'workflow_dispatch']);
+    const job = workflow('ci').jobs['sqlite-os'] as { if?: string };
+    expect(job.if).toBe("github.event_name != 'pull_request'");
+  });
+});
+
 describe('runner selection (P8-64)', () => {
   const names = readdirSync(new URL('../../.github/workflows/', import.meta.url))
     .filter((f) => f.endsWith('.yml'))

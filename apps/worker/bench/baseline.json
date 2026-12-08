@@ -1,20 +1,20 @@
 {
   "schema": 1,
-  "calibrationMs": 2.667,
+  "calibrationMs": 2.189,
   "scenarios": {
-    "crypto.decrypt": 0.013,
-    "token.verify.d1": 2.156,
-    "access.resolve.miss.d1": 2.881,
-    "cold.first-request": 19,
-    "mcp.initialize": 1.148,
-    "mcp.tools-list.hit": 1.778,
-    "mcp.tools-list.miss": 4.407,
-    "tool.whoami": 1.6,
-    "admin.asset": 0.093,
-    "admin.overview": 8.056,
-    "tool.run_nrql.10kb": 2.311,
-    "tool.run_nrql.100kb": 3.444,
-    "tool.run_nrql.500kb": 6.407,
-    "tool.run_nrql.summary2000": 9.6
+    "crypto.decrypt": 0.009,
+    "token.verify.d1": 0.494,
+    "access.resolve.miss.d1": 1.014,
+    "cold.first-request": 21.493,
+    "mcp.initialize": 0.865,
+    "mcp.tools-list.hit": 2.751,
+    "mcp.tools-list.miss": 3.996,
+    "tool.whoami": 1.359,
+    "admin.asset": 0.072,
+    "admin.overview": 2.712,
+    "tool.run_nrql.10kb": 2.383,
+    "tool.run_nrql.100kb": 3.87,
+    "tool.run_nrql.500kb": 6.851,
+    "tool.run_nrql.summary2000": 6.925
   }
 }

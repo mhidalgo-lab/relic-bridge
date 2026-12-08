@@ -562,8 +562,10 @@ and known issues before Phase 1.
   so the `HEALTHCHECK` is a Node one-liner. `node:24-trixie-slim` provides corepack for the pnpm version in `packageManager`.
 - P8-124 (2026-12-07): the image moved to Node 26 (LTS): `node:26-trixie-slim` and `gcr.io/distroless/nodejs26-debian13:nonroot`,
   same `/nodejs/bin/node` path and uid. Node 25 and later no longer bundle corepack (`corepack enable` exits 127 in
-  `node:26-trixie-slim`; seen in Renovate PR #393), so the build stage installs `corepack@0.36.0` from npm first
-  (engines `>=26.0.0` supported). The npm package keeps `engines.node >=24.11.0`; `@types/node` stays on 24 so typings
+  `node:26-trixie-slim`; seen in Renovate PR #393), so the build stage fetches the `corepack@0.36.0` tarball
+  pinned by sha256 (`ADD --checksum`) and runs `dist/corepack.js enable`; engines `>=26.0.0` supported, no dependencies.
+  Scorecard's Pinned-Dependencies check flags any `npm install` except `npm ci` or a git URL at a commit, so
+  `npm install --global corepack@0.36.0` (first version of P8-124) raised code scanning alert #35. The npm package keeps `engines.node >=24.11.0`; `@types/node` stays on 24 so typings
   never offer an API the oldest supported Node lacks.
 - The production dependencies of `relic-bridge` are pure JavaScript, so the build stage runs on the builder's
   architecture (`FROM --platform=$BUILDPLATFORM`) and the arm64 image needs no QEMU.

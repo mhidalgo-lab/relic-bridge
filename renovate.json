@@ -20,7 +20,7 @@
       "pinDigests": true
     },
     {
-      "description": "P8-70: CI tool binaries pinned in workflows (actionlint, gitleaks), one PR per tool.",
+      "description": "P8-70: CI tool binaries pinned in workflows (actionlint, gitleaks; mcp-publisher, P8-125), one PR per tool.",
       "matchManagers": ["custom.regex"],
       "matchDatasources": ["github-release-attachments"],
       "labels": ["dependencies", "ci"]

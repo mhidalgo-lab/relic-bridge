@@ -73,6 +73,18 @@ describe('harden-runner (P8-07)', () => {
         'rekor.sigstore.dev:443',
       ],
     ],
+    // P8-125: derived from the job's steps (no audited run yet); the first real run confirms it.
+    [
+      'release.yml#registry',
+      [
+        'api.github.com:443',
+        'github.com:443',
+        'release-assets.githubusercontent.com:443',
+        'token.actions.githubusercontent.com:443',
+        'tuf-repo-cdn.sigstore.dev:443',
+        'registry.modelcontextprotocol.io:443',
+      ],
+    ],
     [
       'docker.yml#publish',
       [
@@ -132,6 +144,7 @@ describe('downloaded CI tools (P8-07)', () => {
   const cases: Array<[string, string]> = [
     ['ci.yml', 'ACTIONLINT'],
     ['security.yml', 'GITLEAKS'],
+    ['release.yml', 'MCP_PUBLISHER'],
   ];
   for (const [file, prefix] of cases) {
     it(`${prefix.toLowerCase()} is verified against a sha256 pinned in the workflow`, () => {

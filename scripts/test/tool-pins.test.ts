@@ -16,6 +16,7 @@ interface Job {
 const PINS = [
   { file: 'ci.yml', job: 'actionlint', prefix: 'ACTIONLINT', repo: 'rhysd/actionlint' },
   { file: 'security.yml', job: 'gitleaks', prefix: 'GITLEAKS', repo: 'gitleaks/gitleaks' },
+  { file: 'release.yml', job: 'registry', prefix: 'MCP_PUBLISHER', repo: 'modelcontextprotocol/registry' },
 ] as const;
 
 const renovate = JSON.parse(read('../../renovate.json')) as {

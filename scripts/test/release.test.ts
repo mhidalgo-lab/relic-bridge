@@ -287,8 +287,8 @@ describe('.github/workflows/release.yml (THREAT_MODEL T18, P1-16)', () => {
     expect(workflow.permissions).toEqual({});
   });
 
-  it('only the publish job can mint an OIDC token', () => {
-    expect(oidcJobs.map(([name]) => name)).toEqual(['publish']);
+  it('only the publish and registry jobs can mint an OIDC token', () => {
+    expect(oidcJobs.map(([name]) => name)).toEqual(['publish', 'registry']);
   });
 
   it('the OIDC job checks nothing out and runs no project or dependency code', () => {
@@ -504,6 +504,271 @@ describe('.github/workflows/release.yml (THREAT_MODEL T18, P1-16)', () => {
       const r = run(stub('exit 0', '11.14.9'));
       expect(r.status).toBe(1);
       expect(r.stdout).toMatch(/too old/);
+    });
+  });
+
+  // P8-125: the MCP Registry listing.
+  describe('registry job (P8-125)', () => {
+    const registry = workflow.jobs['registry'];
+    const steps = registry?.steps ?? [];
+    const guard = registry?.if as string;
+    // `live` is the publish job's `live-on-npm` output; '' when publish was skipped.
+    const ctx = (ref: string, live: string, enabled = 'true') => ({
+      'github.ref': ref,
+      'vars.RB_RELEASE_ENABLED': enabled,
+      'needs.publish.outputs.live-on-npm': live,
+    });
+    // By name, so a test never silently gets no step when the line it checks is edited away.
+    const named = (name: string): Step => {
+      const found = steps.find((s) => (s as Step & { name?: string }).name === name);
+      if (found?.run === undefined) throw new Error(`registry step "${name}" not found`);
+      return found;
+    };
+
+    it('runs only on main, only once publish found the version live on npm, only with the opt-in variable', () => {
+      expect(evalGuard(guard, ctx('refs/heads/main', 'true'))).toBe(true);
+      // only staged on npm (the registry would refuse it), or publish skipped
+      for (const live of ['false', '']) {
+        expect(evalGuard(guard, ctx('refs/heads/main', live)), live).toBe(false);
+      }
+      expect(evalGuard(guard, ctx('refs/heads/main', 'true', 'false'))).toBe(false);
+      for (const ref of [
+        'refs/heads/release/1.2',
+        'refs/pull/7/merge',
+        'refs/tags/v1.2.3',
+        'refs/heads/mainline',
+      ]) {
+        expect(evalGuard(guard, ctx(ref, 'true')), ref).toBe(false);
+      }
+    });
+
+    // A "Re-run failed jobs" after the npm approval reuses plan mode `publish`, yet `publish` finds the version on npm
+    // and creates the GitHub Release; keying on the plan mode would leave that version unlisted for good.
+    it('keys on what publish found on npm, not on the plan mode', () => {
+      expect(guard).not.toContain('needs.plan.outputs.mode');
+      expect(workflow.jobs.publish?.outputs).toEqual({ 'live-on-npm': '${{ steps.npm.outputs.published }}' });
+      const publishSteps = workflow.jobs.publish?.steps ?? [];
+      expect(publishSteps.find((s) => /gh release create/.test(s.run ?? ''))?.if).toBe(
+        "steps.npm.outputs.published == 'true'",
+      );
+    });
+
+    it('retries the registry and download calls and bounds them in time', () => {
+      for (const name of ['Already listed?', 'Download and verify mcp-publisher']) {
+        expect(named(name).run, name).toMatch(/--max-time \d+ --retry \d+/);
+      }
+      expect(named('Check the listing').run).toMatch(/curl [^\n]*--max-time \d+/);
+    });
+
+    it('waits for publish and the release environment, with only contents: read and id-token: write', () => {
+      expect(registry?.needs).toEqual(['plan', 'publish']);
+      expect(registry?.environment).toMatchObject({ name: 'release' });
+      expect(registry?.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
+    });
+
+    it('holds no secret and signs in with GitHub OIDC only', () => {
+      const text = JSON.stringify(registry);
+      expect(text).not.toMatch(/secrets\./);
+      const logins = steps.flatMap((s) => [...(s.run ?? '').matchAll(/"\$publisher" login (\S+)/g)]);
+      expect(logins.map((m) => m[1])).toEqual(['github-oidc']);
+      expect(text).not.toMatch(/--token/);
+    });
+
+    it('checks server.json, then the listing, then downloads, verifies and only then signs in and publishes', () => {
+      const at = (re: RegExp) => steps.findIndex((s) => re.test(`${s.uses ?? ''} ${s.run ?? ''}`));
+      const order = [
+        at(/server\.json\?ref=/),
+        at(/all\(\.packages\[\]; \.version == \$v\)/),
+        at(/\/versions\/\$\{VERSION\}/),
+        at(/sigstore\/cosign-installer@/),
+        at(/sha256sum -c --strict/),
+        at(/login github-oidc/),
+      ];
+      expect(order.every((i) => i > 0)).toBe(true);
+      expect([...order].sort((a, b) => a - b)).toEqual(order);
+      const download = named('Download and verify mcp-publisher').run ?? '';
+      expect(download.indexOf('sha256sum -c')).toBeLessThan(download.indexOf('cosign verify-blob'));
+      expect(download.indexOf('cosign verify-blob')).toBeLessThan(download.indexOf('tar -xzf'));
+      expect(download).toContain(
+        '--certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}"',
+      );
+      expect(download).toContain('--certificate-oidc-issuer https://token.actions.githubusercontent.com');
+      // every step after the listing check is skipped when the version is already listed
+      for (const s of steps.slice(at(/\/versions\/\$\{VERSION\}/) + 1)) {
+        expect(s.if, s.run ?? s.uses).toBe("steps.listed.outputs.listed == 'false'");
+      }
+    });
+
+    function sh(script: string | undefined, env: Record<string, string>, stubs: Record<string, string> = {}) {
+      const dir = mkdtempSync(join(tmpdir(), 'registry-'));
+      const bin = join(dir, 'stub-bin');
+      mkdirSync(bin);
+      for (const [name, body] of Object.entries(stubs)) {
+        writeFileSync(join(bin, name), `#!/bin/bash\n${body}\n`);
+        chmodSync(join(bin, name), 0o755);
+      }
+      if (script === undefined) throw new Error('no script');
+      const result = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', script], {
+        env: {
+          PATH: `${bin}:${process.env['PATH']}`,
+          RUNNER_TEMP: dir,
+          GITHUB_OUTPUT: join(dir, 'output'),
+          GITHUB_STEP_SUMMARY: join(dir, 'summary.md'),
+          SERVER_NAME: 'io.github.mhidalgo-lab/relic-bridge',
+          REGISTRY_URL: 'https://registry.example',
+          VERSION: '1.2.3',
+          ...env,
+        },
+        encoding: 'utf8',
+        cwd: dir,
+      });
+      const read = (f: string) => {
+        try {
+          return readFileSync(join(dir, f), 'utf8');
+        } catch {
+          return '';
+        }
+      };
+      return { ...result, dir, read };
+    }
+
+    describe('server.json matches the release', () => {
+      const run = (serverJson: object) => {
+        const s = named('server.json matches the release');
+        const dir = mkdtempSync(join(tmpdir(), 'registry-json-'));
+        writeFileSync(join(dir, 'server.json'), JSON.stringify(serverJson));
+        return spawnSync('bash', ['-e', '-o', 'pipefail', '-c', s.run as string], {
+          env: { ...process.env, VERSION: '1.2.3', SERVER_NAME: 'io.github.mhidalgo-lab/relic-bridge' },
+          encoding: 'utf8',
+          cwd: dir,
+        });
+      };
+      const good = {
+        name: 'io.github.mhidalgo-lab/relic-bridge',
+        version: '1.2.3',
+        packages: [{ identifier: 'relic-bridge', version: '1.2.3' }],
+      };
+
+      it('passes for the release version', () => {
+        expect(run(good).status).toBe(0);
+      });
+
+      it.each([
+        ['top-level version', { ...good, version: '1.2.2' }],
+        ['package version', { ...good, packages: [{ identifier: 'relic-bridge', version: '1.2.2' }] }],
+        ['no packages', { ...good, packages: [] }],
+        ['name', { ...good, name: 'io.github.someone/relic-bridge' }],
+      ])('fails on a different %s', (_what, json) => {
+        const r = run(json);
+        expect(r.status).toBe(1);
+        expect(r.stdout).toMatch(/does not describe/);
+      });
+
+      it('the repository server.json passes for its own version', () => {
+        const own = JSON.parse(readFileSync(new URL('../../server.json', import.meta.url), 'utf8')) as {
+          version: string;
+        };
+        const s = named('server.json matches the release');
+        const r = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', s.run as string], {
+          env: { ...process.env, VERSION: own.version, SERVER_NAME: 'io.github.mhidalgo-lab/relic-bridge' },
+          encoding: 'utf8',
+          cwd: new URL('../..', import.meta.url).pathname,
+        });
+        expect(r.status).toBe(0);
+      });
+    });
+
+    describe('already listed? (stub curl)', () => {
+      const listed = named('Already listed?');
+      const curl = (code: string) =>
+        `echo "$@" >> "$RUNNER_TEMP/calls"; while [[ $# -gt 0 ]]; do [[ "$1" == --output ]] && { echo '{}' > "$2"; }; shift; done; printf '${code}'`;
+
+      it('a listed version (rerun) is a notice and a success, and nothing is published', () => {
+        const r = sh(listed?.run, {}, { curl: curl('200') });
+        expect(r.status).toBe(0);
+        expect(r.read('output')).toBe('listed=true\n');
+        expect(r.stdout).toMatch(/::notice::.*already listed/);
+        expect(r.read('summary.md')).toMatch(/already listed/);
+        expect(r.read('calls')).toContain(
+          'https://registry.example/v0/servers/io.github.mhidalgo-lab%2Frelic-bridge/versions/1.2.3',
+        );
+      });
+
+      it('a missing version goes on to publish', () => {
+        const r = sh(listed?.run, {}, { curl: curl('404') });
+        expect(r.status).toBe(0);
+        expect(r.read('output')).toBe('listed=false\n');
+      });
+
+      it('any other answer fails the job', () => {
+        const r = sh(listed?.run, {}, { curl: curl('503') });
+        expect(r.status).toBe(1);
+        expect(r.read('output')).toBe('');
+        expect(r.stdout).toMatch(/unexpected HTTP 503/);
+      });
+    });
+
+    describe('download and verify mcp-publisher (stub curl, cosign, tar)', () => {
+      const download = named('Download and verify mcp-publisher');
+      const ARCHIVE = 'pretend archive\n';
+      // curl writes ARCHIVE (or a tampered copy) to whatever --output names.
+      const curl = (body: string) =>
+        `while [[ $# -gt 0 ]]; do [[ "$1" == --output ]] && printf '%s' '${body}' > "$2"; shift; done`;
+      const record = (name: string, exit = 0) => `echo "${name} $*" >> "$RUNNER_TEMP/calls"; exit ${exit}`;
+      const env = (digest: string) => ({ MCP_PUBLISHER_VERSION: 'v1.8.23', MCP_PUBLISHER_SHA256: digest });
+      const realDigest = (): string => {
+        const r = spawnSync('bash', ['-c', `printf '%s' '${ARCHIVE}' | sha256sum | cut -d' ' -f1`], {
+          encoding: 'utf8',
+        });
+        return r.stdout.trim();
+      };
+
+      it('extracts and runs the binary only after the digest and the Sigstore bundle pass', () => {
+        const r = sh(download?.run, env(realDigest()), {
+          curl: curl(ARCHIVE),
+          cosign: record('cosign'),
+          tar: `${record('tar').replace(/; exit 0$/, '')}; printf '#!/bin/bash\\necho mcp-publisher 1.8.23\\n' > "$RUNNER_TEMP/bin/mcp-publisher"; chmod +x "$RUNNER_TEMP/bin/mcp-publisher"`,
+        });
+        expect(r.stderr).toBe('');
+        expect(r.status).toBe(0);
+        const calls = r.read('calls').split('\n').filter(Boolean);
+        expect(calls.map((c) => c.split(' ')[0])).toEqual(['cosign', 'tar']);
+        expect(calls[0]).toContain('verify-blob --bundle mcp-publisher_linux_amd64.tar.gz.sigstore.json');
+        expect(calls[0]).toContain('release.yml@refs/tags/v1.8.23');
+      });
+
+      it('a tampered archive fails before cosign, tar or the binary', () => {
+        const r = sh(download?.run, env(realDigest()), {
+          curl: curl('tampered archive\n'),
+          cosign: record('cosign'),
+          tar: record('tar'),
+        });
+        expect(r.status).not.toBe(0);
+        expect(r.read('calls')).toBe('');
+      });
+
+      it('an archive the Sigstore bundle does not vouch for is never extracted', () => {
+        const r = sh(download?.run, env(realDigest()), {
+          curl: curl(ARCHIVE),
+          cosign: record('cosign', 1),
+          tar: record('tar'),
+        });
+        expect(r.status).not.toBe(0);
+        expect(r.read('calls')).toMatch(/^cosign /);
+        expect(r.read('calls')).not.toMatch(/^tar /m);
+      });
+
+      it('refuses a malformed publisher version before downloading', () => {
+        const r = sh(
+          download?.run,
+          { ...env(realDigest()), MCP_PUBLISHER_VERSION: 'latest' },
+          {
+            curl: record('curl'),
+          },
+        );
+        expect(r.status).toBe(1);
+        expect(r.read('calls')).toBe('');
+      });
     });
   });
 });

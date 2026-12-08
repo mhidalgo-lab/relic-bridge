@@ -1102,6 +1102,18 @@ Sources: [server.json format](https://github.com/modelcontextprotocol/registry/b
   `io.github.<user>/*` is granted; [registry#1468](https://github.com/modelcontextprotocol/registry/issues/1468)). What
   works: a personal access token (`login github --token`; classic `read:org`, or fine-grained *Members: read* owned by
   the org) or GitHub Actions OIDC (`login github-oidc`, `id-token: write`, no secret).
+- **Publishing from CI** (2026-12-08, P8-125; registry docs above, `mcp-publisher` 1.8.23 run locally, registry source
+  [`internal/service/versioning.go`](https://github.com/modelcontextprotocol/registry/blob/main/internal/service/versioning.go)):
+  the docs pin `mcp-publisher` to a release tag and verify `mcp-publisher_<os>_<arch>.tar.gz.sigstore.json` with
+  `cosign verify-blob --certificate-identity https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/<tag>`
+  (issuer `https://token.actions.githubusercontent.com`); each release also carries `registry_<v>_checksums.txt`
+  (with its own `.sigstore.json`), which lists the `mcp-publisher` archives. `login github-oidc` binds
+  the OIDC audience to the `--registry` URL ("invalid audience" = publisher too old). `mcp-publisher validate [file]`
+  needs no login and validates against the live registry. `GET /v0/servers/<url-encoded name>/versions/<v>` answers
+  `200` for a listed version and `404` (`Server not found`) otherwise, which is exact where `?search=` is a substring
+  match. `isLatest` follows semver order (non-semver versions by publication time, semver always higher), so a
+  backport published after a newer version does not become latest. The response carries `status`, `publishedAt` and
+  `isLatest` under `_meta["io.modelcontextprotocol.registry/official"]`.
 - `remotes` URLs may hold `{variables}`, but a self-hosted server has no single URL, so relic-bridge lists only the npm
   package.
 - The 2026-07-28 authorization page says authorization is optional for MCP implementations, that clients MUST send the

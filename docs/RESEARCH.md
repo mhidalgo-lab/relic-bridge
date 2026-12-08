@@ -1094,6 +1094,14 @@ Sources: [server.json format](https://github.com/modelcontextprotocol/registry/b
   (`stdio`; `streamable-http` / `sse` need a `url`); `environmentVariables` entries take `name`, `description`,
   `isRequired`, `isSecret`, `format`, `default`, `choices`. npm packages prove the namespace with `mcpName` in
   `package.json` equal to `name`; `io.github.<user>/…` names are verified by GitHub sign-in in `mcp-publisher`.
+- **Organization namespaces** (2026-12-08, from the registry's
+  [authentication](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/authentication.mdx)
+  and [GitHub Actions](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/github-actions.mdx)
+  pages): `io.github.<org>/*` is granted only to an **Owner** of the organization, and the interactive
+  `mcp-publisher login github` cannot prove it (a GitHub App user token reads no organization memberships, so only
+  `io.github.<user>/*` is granted; [registry#1468](https://github.com/modelcontextprotocol/registry/issues/1468)). What
+  works: a personal access token (`login github --token`; classic `read:org`, or fine-grained *Members: read* owned by
+  the org) or GitHub Actions OIDC (`login github-oidc`, `id-token: write`, no secret).
 - `remotes` URLs may hold `{variables}`, but a self-hosted server has no single URL, so relic-bridge lists only the npm
   package.
 - The 2026-07-28 authorization page says authorization is optional for MCP implementations, that clients MUST send the

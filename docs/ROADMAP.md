@@ -391,6 +391,6 @@ Generated from task front matter (`pnpm tasks index`). Status lives in each task
 | P8-120 | [Claude Code plugin - one version, kept in step with the npm package](tasks/phase-8-hardening-launch/P8-120-plugin-version-single-source.md) | low | — | review |
 | P8-121 | [Claude Code plugin - skills pick one relic-bridge server when several are connected](tasks/phase-8-hardening-launch/P8-121-plugin-skills-several-servers.md) | medium | — | review |
 | P8-122 | [Agent Plugins manifest and agent-facing discoverability](tasks/phase-8-hardening-launch/P8-122-agent-plugins-manifest.md) | medium | P8-120 | review |
-| P8-123 | [Run the macOS/Windows SQLite matrix outside pull requests](tasks/phase-8-hardening-launch/P8-123-os-matrix-off-prs.md) | medium | — | review |
-| P8-124 | [Move the Docker image and the dev default to Node 26](tasks/phase-8-hardening-launch/P8-124-node-26-image.md) | medium | — | review |
+| P8-123 | [Run the macOS/Windows SQLite matrix outside pull requests](tasks/phase-8-hardening-launch/P8-123-os-matrix-off-prs.md) | medium | — | done |
+| P8-124 | [Move the Docker image and the dev default to Node 26](tasks/phase-8-hardening-launch/P8-124-node-26-image.md) | medium | — | done |
 <!-- tasks:end -->

@@ -2,7 +2,7 @@
 id: P8-124
 title: Move the Docker image and the dev default to Node 26
 phase: 8
-status: review
+status: done
 priority: medium
 depends_on: []
 adr: []

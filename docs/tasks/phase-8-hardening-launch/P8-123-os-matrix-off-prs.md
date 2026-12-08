@@ -2,7 +2,7 @@
 id: P8-123
 title: Run the macOS/Windows SQLite matrix outside pull requests
 phase: 8
-status: review
+status: done
 priority: medium
 depends_on: []
 adr: []

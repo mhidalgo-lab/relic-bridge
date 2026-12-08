@@ -394,4 +394,5 @@ Generated from task front matter (`pnpm tasks index`). Status lives in each task
 | P8-123 | [Run the macOS/Windows SQLite matrix outside pull requests](tasks/phase-8-hardening-launch/P8-123-os-matrix-off-prs.md) | medium | — | done |
 | P8-124 | [Move the Docker image and the dev default to Node 26](tasks/phase-8-hardening-launch/P8-124-node-26-image.md) | medium | — | done |
 | P8-125 | [Publish to the MCP Registry from the release workflow (GitHub OIDC)](tasks/phase-8-hardening-launch/P8-125-registry-publish-oidc.md) | medium | — | review |
+| P8-126 | [Confirm the MCP Registry listing and egress allowlist after the first release](tasks/phase-8-hardening-launch/P8-126-registry-first-run-check.md) | medium | P8-125 | todo |
 <!-- tasks:end -->

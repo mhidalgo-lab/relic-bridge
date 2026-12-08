@@ -512,10 +512,11 @@ describe('.github/workflows/release.yml (THREAT_MODEL T18, P1-16)', () => {
     const registry = workflow.jobs['registry'];
     const steps = registry?.steps ?? [];
     const guard = registry?.if as string;
-    const ctx = (ref: string, mode: string, enabled = 'true') => ({
+    // `live` is the publish job's `live-on-npm` output; '' when publish was skipped.
+    const ctx = (ref: string, live: string, enabled = 'true') => ({
       'github.ref': ref,
       'vars.RB_RELEASE_ENABLED': enabled,
-      'needs.plan.outputs.mode': mode,
+      'needs.publish.outputs.live-on-npm': live,
     });
     // By name, so a test never silently gets no step when the line it checks is edited away.
     const named = (name: string): Step => {
@@ -524,21 +525,39 @@ describe('.github/workflows/release.yml (THREAT_MODEL T18, P1-16)', () => {
       return found;
     };
 
-    it('runs only on main, only in mode release, only with the opt-in variable', () => {
-      expect(evalGuard(guard, ctx('refs/heads/main', 'release'))).toBe(true);
-      // mode publish: the version is only staged on npm and the registry would refuse it
-      for (const mode of ['publish', 'version', 'none', '']) {
-        expect(evalGuard(guard, ctx('refs/heads/main', mode)), mode).toBe(false);
+    it('runs only on main, only once publish found the version live on npm, only with the opt-in variable', () => {
+      expect(evalGuard(guard, ctx('refs/heads/main', 'true'))).toBe(true);
+      // only staged on npm (the registry would refuse it), or publish skipped
+      for (const live of ['false', '']) {
+        expect(evalGuard(guard, ctx('refs/heads/main', live)), live).toBe(false);
       }
-      expect(evalGuard(guard, ctx('refs/heads/main', 'release', 'false'))).toBe(false);
+      expect(evalGuard(guard, ctx('refs/heads/main', 'true', 'false'))).toBe(false);
       for (const ref of [
         'refs/heads/release/1.2',
         'refs/pull/7/merge',
         'refs/tags/v1.2.3',
         'refs/heads/mainline',
       ]) {
-        expect(evalGuard(guard, ctx(ref, 'release')), ref).toBe(false);
+        expect(evalGuard(guard, ctx(ref, 'true')), ref).toBe(false);
       }
+    });
+
+    // A "Re-run failed jobs" after the npm approval reuses plan mode `publish`, yet `publish` finds the version on npm
+    // and creates the GitHub Release; keying on the plan mode would leave that version unlisted for good.
+    it('keys on what publish found on npm, not on the plan mode', () => {
+      expect(guard).not.toContain('needs.plan.outputs.mode');
+      expect(workflow.jobs.publish?.outputs).toEqual({ 'live-on-npm': '${{ steps.npm.outputs.published }}' });
+      const publishSteps = workflow.jobs.publish?.steps ?? [];
+      expect(publishSteps.find((s) => /gh release create/.test(s.run ?? ''))?.if).toBe(
+        "steps.npm.outputs.published == 'true'",
+      );
+    });
+
+    it('retries the registry and download calls and bounds them in time', () => {
+      for (const name of ['Already listed?', 'Download and verify mcp-publisher']) {
+        expect(named(name).run, name).toMatch(/--max-time \d+ --retry \d+/);
+      }
+      expect(named('Check the listing').run).toMatch(/curl [^\n]*--max-time \d+/);
     });
 
     it('waits for publish and the release environment, with only contents: read and id-token: write', () => {

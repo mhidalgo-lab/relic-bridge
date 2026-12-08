@@ -186,6 +186,10 @@ jobs:
     environment:
       name: release
       url: https://www.npmjs.com/package/relic-bridge
+    outputs:
+      # 'true' when the version was already live on npm in this run (so the GitHub Release step ran); 'false' when it
+      # was only staged. The `registry` job keys on this, not on the plan mode, which "Re-run failed jobs" reuses.
+      live-on-npm: ${{ steps.npm.outputs.published }}
     permissions:
       contents: write # create the tag and GitHub Release
       id-token: write # npm trusted publishing + provenance, Sigstore attestations
@@ -362,8 +366,10 @@ jobs:
             --notes-file dist-release/release-meta/release-notes.md
 
   # Lists the version in the MCP Registry (P8-125) once it is live on npm: the registry checks that the npm version
-  # exists and carries `mcpName`, so this runs only in mode `release` (the run after the npm approval), never in mode
-  # `publish` (the version is only staged then). Only on `main`: a release/x.y backport is not listed (decided in
+  # exists and carries `mcpName`, so this runs only when `publish` found the version live on npm (its `live-on-npm`
+  # output): normally the mode `release` run after the npm approval, and also a "Re-run failed jobs" of a mode `publish`
+  # run after the approval, which reuses the old plan but creates the GitHub Release. Never when the version is only
+  # staged. Only on `main`: a release/x.y backport is not listed (decided in
   # docs/dev/releasing.md; the registry orders versions by semver, so a listed backport would not become "latest", but
   # the listing is for discovery and the newest version is the one to discover).
   # Holds the OIDC token for `mcp-publisher login github-oidc` (no secret). No checkout, no install, no project code:
@@ -375,7 +381,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       vars.RB_RELEASE_ENABLED == 'true' &&
-      needs.plan.outputs.mode == 'release'
+      needs.publish.outputs.live-on-npm == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -397,9 +403,11 @@ jobs:
     steps:
       # Egress blocked (P8-69, every job holding id-token: write). Classes: GitHub API (api: server.json, cosign-installer);
       # the mcp-publisher and cosign downloads (github.com, release-assets); OIDC token (token.actions); Sigstore trusted
-      # root for `cosign verify-blob` (tuf-repo-cdn); the registry (validate, login, publish, listing). Derived from the
-      # job's steps, not yet from an audited run: a blocked call fails the job and shows in the harden-runner log; add
-      # that exact host in a pull request (docs/dev/releasing.md). Never a wildcard
+      # root for `cosign verify-blob` (tuf-repo-cdn); the registry (validate, login, publish, listing). Checked on
+      # 2026-12-08 through a logging proxy (cosign 3.1.5 verify-blob: tuf-repo-cdn only; mcp-publisher 1.8.23 validate:
+      # the registry only), the OIDC login from the publisher's source (ACTIONS_ID_TOKEN_REQUEST_URL, then the registry),
+      # cosign-installer from docker.yml's audited run; docs/dev/releasing.md. A blocked call fails the job and shows in
+      # the harden-runner log: add that exact host in a pull request and "Re-run failed jobs". Never a wildcard
       # (scripts/test/workflow-hardening.test.ts).
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
@@ -436,7 +444,9 @@ jobs:
         name: Already listed?
         run: |
           url="${REGISTRY_URL}/v0/servers/${SERVER_NAME//\//%2F}/versions/${VERSION}"
-          code="$(curl --silent --show-error --output "$RUNNER_TEMP/listing.json" --write-out '%{http_code}' "$url")" || {
+          # --retry covers timeouts and 408/429/5xx answers, so one registry hiccup does not fail the release.
+          code="$(curl --silent --show-error --max-time 30 --retry 4 --retry-delay 5 --retry-connrefused \
+            --output "$RUNNER_TEMP/listing.json" --write-out '%{http_code}' "$url")" || {
             echo "::error::could not reach the MCP Registry"; exit 1
           }
           case "$code" in
@@ -459,8 +469,9 @@ jobs:
           [[ "$MCP_PUBLISHER_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::bad mcp-publisher version"; exit 1; }
           file="mcp-publisher_linux_amd64.tar.gz"
           base="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
-          curl --fail --location --silent --show-error --output "$file" "$base/$file"
-          curl --fail --location --silent --show-error --output "$file.sigstore.json" "$base/$file.sigstore.json"
+          get() { curl --fail --location --silent --show-error --max-time 120 --retry 3 --retry-delay 5 --output "$1" "$2"; }
+          get "$file" "$base/$file"
+          get "$file.sigstore.json" "$base/$file.sigstore.json"
           echo "${MCP_PUBLISHER_SHA256}  $file" | sha256sum -c --strict -
           cosign verify-blob \
             --bundle "$file.sigstore.json" \
@@ -483,7 +494,7 @@ jobs:
         run: |
           url="${REGISTRY_URL}/v0/servers/${SERVER_NAME//\//%2F}/versions/${VERSION}"
           for attempt in 1 2 3 4 5 6; do
-            if curl --fail --silent --show-error --output /dev/null "$url"; then
+            if curl --fail --silent --show-error --max-time 30 --output /dev/null "$url"; then
               echo "::notice::${SERVER_NAME} ${VERSION} is listed in the MCP Registry"
               printf '%s\n' "${SERVER_NAME} ${VERSION} is listed in the MCP Registry." >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
               exit 0

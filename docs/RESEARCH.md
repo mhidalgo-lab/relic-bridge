@@ -1106,7 +1106,8 @@ Sources: [server.json format](https://github.com/modelcontextprotocol/registry/b
   [`internal/service/versioning.go`](https://github.com/modelcontextprotocol/registry/blob/main/internal/service/versioning.go)):
   the docs pin `mcp-publisher` to a release tag and verify `mcp-publisher_<os>_<arch>.tar.gz.sigstore.json` with
   `cosign verify-blob --certificate-identity https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/<tag>`
-  (issuer `https://token.actions.githubusercontent.com`); the releases carry no checksums file. `login github-oidc` binds
+  (issuer `https://token.actions.githubusercontent.com`); each release also carries `registry_<v>_checksums.txt`
+  (with its own `.sigstore.json`), which lists the `mcp-publisher` archives. `login github-oidc` binds
   the OIDC audience to the `--registry` URL ("invalid audience" = publisher too old). `mcp-publisher validate [file]`
   needs no login and validates against the live registry. `GET /v0/servers/<url-encoded name>/versions/<v>` answers
   `200` for a listed version and `404` (`Server not found`) otherwise, which is exact where `?search=` is a substring

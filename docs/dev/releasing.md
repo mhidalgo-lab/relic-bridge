@@ -63,8 +63,11 @@ with `egress-policy: block` and an `allowed-endpoints` list. Every other release
 `audit`: they install dependencies or build images, and their endpoint set changes with the dependencies. The lists come
 from the audited 0.10.0 runs (release.yml runs 38676388739 and 38677640166, docker.yml run 38678194338): the
 harden-runner agent log printed in each job's *Post* step lists every `endpoint called` with the process. The
-`registry` job (P8-125) has not had a real run yet: its list is derived from its steps; confirm it from the first run's
-log and record the run here.
+`registry` job (P8-125) has not had a release run yet. Its list was checked on 2026-12-08 instead: `cosign verify-blob`
+(cosign 3.1.5, the version `cosign-installer` v4.1.4 installs) and `mcp-publisher validate` (1.8.23) ran through a
+logging proxy and reached only `tuf-repo-cdn.sigstore.dev` and `registry.modelcontextprotocol.io`; `login github-oidc`
+calls only `ACTIONS_ID_TOKEN_REQUEST_URL` and the registry (publisher source at v1.8.23); `cosign-installer` uses the
+hosts audited for `docker.yml` `publish`. Record the first release run here once its log confirms it.
 
 | Job | Endpoint (process seen) | Class |
 | --- | --- | --- |
@@ -170,8 +173,10 @@ releases (before this change) have attestations on GitHub but no `.intoto.jsonl`
 
 The `registry` job lists the version in the [MCP Registry](https://registry.modelcontextprotocol.io) as
 `io.github.mhidalgo-lab/relic-bridge`. The registry checks that the npm version exists, so the job runs in the run that
-finds the version live on npm (`plan` mode `release`, the run after the npm approval that also creates the GitHub
-Release), after `publish` succeeds, on `main` only, behind `RB_RELEASE_ENABLED` and a `release` environment approval
+finds the version live on npm, after `publish` succeeds: it keys on `publish`'s `live-on-npm` output, not on the
+`plan` mode. Normally that is the mode `release` run after the npm approval, which also creates the GitHub Release; it is
+also a "Re-run failed jobs" of the earlier mode `publish` run after the approval, which reuses the old plan but finds the
+version on npm and creates the GitHub Release. The job runs on `main` only, behind `RB_RELEASE_ENABLED` and a `release` environment approval
 (one more approval in that run). It needs no secret and no setting: `mcp-publisher login github-oidc` proves the
 organization from the workflow's OIDC identity.
 
@@ -182,8 +187,8 @@ its name, version and every package version equal the release; asks the registry
 `MCP_PUBLISHER_SHA256` and the Sigstore bundle (signed by the registry's `release.yml` for that tag) before extracting
 it; runs `validate`, `login github-oidc` and `publish`; and checks the listing.
 
-Updating `mcp-publisher`: Renovate opens one pull request that changes the tag and the sha256 together (the digest is
-computed from the new release's `mcp-publisher_linux_amd64.tar.gz`; the release has no checksums file). The Sigstore
+Updating `mcp-publisher`: Renovate opens one pull request that changes the tag and the sha256 together (Renovate takes the
+new digest from the release's `registry_<v>_checksums.txt`, the file it found the current digest in). The Sigstore
 check in the job rejects an archive that the registry's release workflow did not sign for that tag. A registry error
 "invalid audience" means the pinned publisher is too old for the registry: bump it.
 
@@ -203,7 +208,8 @@ path in [Registry listing](../guide/registry-listing.md#mcp-registry-metadata-se
 | Approved, no GitHub Release | The next run is mode `release`, or the "Already on npm?" step finds the version: nothing is staged and only the GitHub Release is created (the tarball must match `dist.integrity`, otherwise the run stops). |
 | Rejected on npmjs.com | Rerun the workflow: the version is neither staged nor on npm, so it is staged again. |
 | Stage failed for another reason | The job fails with npm's output. |
-| `registry` failed (network, registry outage) | "Re-run failed jobs" reruns it with the same plan; a version that a failed attempt did publish is found by the listing check and not published again. A fresh run of the workflow skips the job (the GitHub Release exists, so `plan` mode is `none`): use the manual path. |
+| `registry` failed (network, registry outage) | Registry calls are bounded (`--max-time`) and retried on timeouts and 408/429/5xx answers first. If the job still fails, "Re-run failed jobs" reruns it with the same `publish` outputs; a version that a failed attempt did publish is found by the listing check and not published again. A fresh run of the workflow skips the job (the GitHub Release exists, so `plan` mode is `none`): use the manual path. |
+| Approved on npm, then "Re-run failed jobs" on the run that staged it | `publish` finds the version on npm and creates the GitHub Release; `registry` runs too, because it keys on `publish`'s `live-on-npm` output, not on the reused plan mode. |
 | `registry` rerun after a successful publish | The listing check finds the version, reports it as already listed and succeeds without publishing. |
 
 The conflict error text of staging a version twice is not documented by npm; the step matches it loosely (see RESEARCH

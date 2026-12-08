@@ -443,6 +443,11 @@ Sources: <https://github.com/cloudflare/workers-oauth-provider>, issues #264, #3
   and adds the root `LICENSE`; it does not add `NOTICE` or `README.md`, so `apps/cli` carries copies, checked against
   the root by `scripts/check-package.ts`). `pnpm pack` tarballs have fixed mtimes (1985-10-26), so they are
   reproducible for a given build.
+- `@changesets/cli` 3.1 (`@changesets/format` 0.1.3, 2026-12) formats the changesets and changelogs it writes with an
+  auto-detected formatter. It finds Biome through `biome.json`, then runs `pnpm exec @biomejs/biome format …`, which
+  pnpm refuses (`Command "@biomejs/biome" not found`: the binary is `biome`), so `changeset version` and the release
+  workflow's Version PR job fail. `.changeset/config.json` sets `"format": false` (the 3.0 behaviour; Biome does not
+  format Markdown anyway). Drop it once `@changesets/format` runs the binary name.
 - `pnpm sbom --sbom-format cyclonedx` (pnpm 12) writes a CycloneDX 1.7 SBOM per workspace package.
 - `actions/attest` v4 (successor of `attest-build-provenance`) needs `id-token: write`, `attestations: write` and
   `artifact-metadata: write`; in **private** repositories attestations need GitHub Enterprise, so release from a public

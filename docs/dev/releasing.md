@@ -8,7 +8,7 @@ settings are an owner decision (THREAT_MODEL T13, T18).
 
 | Setting | Required value | Why |
 | --- | --- | --- |
-| Environment `release` | **Required reviewers**: at least one maintainer who is not the person who triggered the run; **prevent self-review** on. | `publish` (OIDC token, staging on npm) waits for this approval. This is the first of two approvals. Without reviewers the gate is a no-op. |
+| Environment `release` | **Required reviewers**: at least one maintainer who is not the person who triggered the run; **prevent self-review** on. | `publish` (OIDC token, staging on npm) and `registry` (OIDC token, MCP Registry) wait for this approval. This is the first of two approvals. Without reviewers the gate is a no-op. |
 | Environment `release` | **Deployment branches**: selected branches, `main` and `release/*` (no tags rule, no "all branches"). | A workflow on another branch must not obtain the approval prompt or the environment's permissions. `release/*` is safe only together with the `release/*` ruleset below (P8-68). |
 | Repository variable `RB_RELEASE_ENABLED` | unset or `false` until the first release is intended; then `true`. | Every release job is skipped without it. |
 | Branch protection / ruleset on `main` | Pull request required, status checks required (including `Docker` and `CI`), no force push, no deletion. | The release workflows run for what is on `main`. |
@@ -31,6 +31,8 @@ What a backport never does:
   re-checks the pair against the ref and runs `npm stage publish --tag "$NPM_TAG"`. `npm install relic-bridge` keeps
   resolving to the newest minor; users of the old line install `relic-bridge@release-1.2` or an exact version.
 - **GitHub "Latest release":** the GitHub Release is created with `--latest=false`.
+- **MCP Registry:** the `registry` job runs on `main` only, so a backport is not listed (see
+  [MCP Registry listing](#mcp-registry-listing-p8-125)).
 - **`:latest` image:** `docker.yml` `plan` sets `latest=true` only when the triggering branch is `main` (and the release
   is the highest stable one). The image gets its `:<version>` tag only. `docker.yml` runs through `workflow_run`, so its
   jobs run with the default branch's workflow file and ref: the `release` environment and the cosign identity
@@ -56,11 +58,13 @@ Procedure (example: security fix for 1.2 while `main` is on 1.3):
 
 ## Egress allowlist of the publish jobs (P8-69)
 
-The two jobs that hold the OIDC token, `release.yml` `publish` and `docker.yml` `publish`, run harden-runner with
-`egress-policy: block` and an `allowed-endpoints` list. Every other release job (`plan`, `version`, `build`) stays on
+The jobs that hold the OIDC token, `release.yml` `publish` and `registry` and `docker.yml` `publish`, run harden-runner
+with `egress-policy: block` and an `allowed-endpoints` list. Every other release job (`plan`, `version`, `build`) stays on
 `audit`: they install dependencies or build images, and their endpoint set changes with the dependencies. The lists come
 from the audited 0.10.0 runs (release.yml runs 38676388739 and 38677640166, docker.yml run 38678194338): the
-harden-runner agent log printed in each job's *Post* step lists every `endpoint called` with the process.
+harden-runner agent log printed in each job's *Post* step lists every `endpoint called` with the process. The
+`registry` job (P8-125) has not had a real run yet: its list is derived from its steps; confirm it from the first run's
+log and record the run here.
 
 | Job | Endpoint (process seen) | Class |
 | --- | --- | --- |
@@ -69,6 +73,11 @@ harden-runner agent log printed in each job's *Post* step lists every `endpoint 
 | | `token.actions.githubusercontent.com` (node) | OIDC token |
 | | `registry.npmjs.org` (node) | `npm view`, `npm stage publish` |
 | | `fulcio.sigstore.dev`, `rekor.sigstore.dev` (node) | Sigstore: `actions/attest`, npm provenance |
+| `release.yml` `registry` | `api.github.com` | GitHub API: `server.json` at the commit, `cosign-installer` |
+| | `github.com`, `release-assets.githubusercontent.com` | `mcp-publisher` and cosign downloads |
+| | `token.actions.githubusercontent.com` | OIDC token for `login github-oidc` |
+| | `tuf-repo-cdn.sigstore.dev` | Sigstore trusted root for `cosign verify-blob` |
+| | `registry.modelcontextprotocol.io` | listing check, `validate`, `login`, `publish` |
 | `docker.yml` `publish` | `ghcr.io` (dockerd, skopeo, cosign, node), `pkg-containers.githubusercontent.com` (dockerd, skopeo, cosign) | GHCR and its blob storage |
 | | `github.com`, `release-assets.githubusercontent.com` (curl) | cosign and syft binaries downloaded by `cosign-installer` / `sbom-action` |
 | | `raw.githubusercontent.com` (node) | `sbom-action` installer script |
@@ -157,6 +166,35 @@ Sigstore bundle of the build provenance attestation for the first three. The `pu
 provenance files among the assets. Verification for users: [Verify a release](../guide/verify-release.md). Old
 releases (before this change) have attestations on GitHub but no `.intoto.jsonl` asset.
 
+### MCP Registry listing (P8-125)
+
+The `registry` job lists the version in the [MCP Registry](https://registry.modelcontextprotocol.io) as
+`io.github.mhidalgo-lab/relic-bridge`. The registry checks that the npm version exists, so the job runs in the run that
+finds the version live on npm (`plan` mode `release`, the run after the npm approval that also creates the GitHub
+Release), after `publish` succeeds, on `main` only, behind `RB_RELEASE_ENABLED` and a `release` environment approval
+(one more approval in that run). It needs no secret and no setting: `mcp-publisher login github-oidc` proves the
+organization from the workflow's OIDC identity.
+
+What it does, in order: reads `server.json` at the released commit through the contents API (no checkout); fails unless
+its name, version and every package version equal the release; asks the registry for that exact version
+(`GET /v0/servers/io.github.mhidalgo-lab%2Frelic-bridge/versions/<v>`): `200` is a notice and the job ends successfully,
+`404` goes on, anything else fails; downloads `mcp-publisher` (`MCP_PUBLISHER_VERSION`), checks the pinned
+`MCP_PUBLISHER_SHA256` and the Sigstore bundle (signed by the registry's `release.yml` for that tag) before extracting
+it; runs `validate`, `login github-oidc` and `publish`; and checks the listing.
+
+Updating `mcp-publisher`: Renovate opens one pull request that changes the tag and the sha256 together (the digest is
+computed from the new release's `mcp-publisher_linux_amd64.tar.gz`; the release has no checksums file). The Sigstore
+check in the job rejects an archive that the registry's release workflow did not sign for that tag. A registry error
+"invalid audience" means the pinned publisher is too old for the registry: bump it.
+
+Backports are not listed (decision, P8-125). The registry orders versions by semver (`golang.org/x/mod/semver`), so a
+listed `1.2.4` would not become the latest after `1.3.0`, but the listing exists for discovery, where only the newest
+version matters, and users of an older line install it from npm by its dist-tag. Revisit if a client starts resolving
+versions through the registry.
+
+Fallback (the job failed and a rerun does not help, or a version must be listed by hand): the personal access token
+path in [Registry listing](../guide/registry-listing.md#mcp-registry-metadata-serverjson).
+
 ### Reruns
 
 | Situation | What happens |
@@ -165,6 +203,8 @@ releases (before this change) have attestations on GitHub but no `.intoto.jsonl`
 | Approved, no GitHub Release | The next run is mode `release`, or the "Already on npm?" step finds the version: nothing is staged and only the GitHub Release is created (the tarball must match `dist.integrity`, otherwise the run stops). |
 | Rejected on npmjs.com | Rerun the workflow: the version is neither staged nor on npm, so it is staged again. |
 | Stage failed for another reason | The job fails with npm's output. |
+| `registry` failed (network, registry outage) | "Re-run failed jobs" reruns it with the same plan; a version that a failed attempt did publish is found by the listing check and not published again. A fresh run of the workflow skips the job (the GitHub Release exists, so `plan` mode is `none`): use the manual path. |
+| `registry` rerun after a successful publish | The listing check finds the version, reports it as already listed and succeeds without publishing. |
 
 The conflict error text of staging a version twice is not documented by npm; the step matches it loosely (see RESEARCH
 section 6). After the first real release, confirm the wording and tighten the pattern in `release.yml` and

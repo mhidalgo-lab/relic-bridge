@@ -13,11 +13,14 @@
 # ruleset like `main`). `plan` refuses any other ref and a version outside `x.y`; a backport is staged with the npm
 # dist-tag `release-x.y` (never `latest`) and its GitHub Release is not marked latest. docs/dev/releasing.md.
 #
+# MCP Registry (P8-125): in mode `release` on `main` the `registry` job lists the version with `mcp-publisher` (GitHub
+# OIDC, no token) once npm has it; an already listed version is a notice. docs/dev/releasing.md.
+#
 # Safety rails (THREAT_MODEL T18): never runs on pull requests; build/publish run only on `main` or `release/*`, only
 # when the repository variable RB_RELEASE_ENABLED is 'true', and publish only after a reviewer approves the protected `release`
-# environment. The version goes live only after a second approval with 2FA on npmjs.com. Only the `publish` job can
-# mint an OIDC token, and it never checks out the repository, installs dependencies or runs project code
-# (scripts/test/release.test.ts asserts this). `plan` and `publish` refuse a `v<version>` tag that points at another
+# environment. The version goes live only after a second approval with 2FA on npmjs.com. Only the `publish` and
+# `registry` jobs can mint an OIDC token, and neither checks out the repository, installs dependencies or runs project
+# code (scripts/test/release.test.ts asserts this). `plan` and `publish` refuse a `v<version>` tag that points at another
 # commit.
 name: Release
 
@@ -357,3 +360,134 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "v${VERSION}" \
             --notes-file dist-release/release-meta/release-notes.md
+
+  # Lists the version in the MCP Registry (P8-125) once it is live on npm: the registry checks that the npm version
+  # exists and carries `mcpName`, so this runs only in mode `release` (the run after the npm approval), never in mode
+  # `publish` (the version is only staged then). Only on `main`: a release/x.y backport is not listed (decided in
+  # docs/dev/releasing.md; the registry orders versions by semver, so a listed backport would not become "latest", but
+  # the listing is for discovery and the newest version is the one to discover).
+  # Holds the OIDC token for `mcp-publisher login github-oidc` (no secret). No checkout, no install, no project code:
+  # server.json is read through the API at this commit, then only gh, jq, curl, cosign and the verified mcp-publisher
+  # run (scripts/test/release.test.ts). Reruns are safe: a version that is already listed is a notice, not a publish.
+  registry:
+    name: List in the MCP Registry
+    needs: [plan, publish]
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      vars.RB_RELEASE_ENABLED == 'true' &&
+      needs.plan.outputs.mode == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: release
+      url: https://registry.modelcontextprotocol.io/v0/servers?search=relic-bridge
+    permissions:
+      contents: read # read server.json at this commit
+      id-token: write # mcp-publisher login github-oidc
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      SERVER_NAME: io.github.mhidalgo-lab/relic-bridge
+      REGISTRY_URL: https://registry.modelcontextprotocol.io
+      # renovate: datasource=github-release-attachments depName=modelcontextprotocol/registry
+      MCP_PUBLISHER_VERSION: v1.8.23
+      # sha256 of mcp-publisher_linux_amd64.tar.gz, pinned here (P8-07) so a tampered release cannot replace it. Renovate
+      # (P8-70) bumps the tag and this digest together; the Sigstore check below then proves the new archive was built
+      # by the registry's own release workflow for that tag. scripts/test/tool-pins.test.ts checks the pair.
+      MCP_PUBLISHER_SHA256: d338561760933e87af6dfce4673b0b9e76d2bb7b954f8d090a9285a77a2d449c
+    steps:
+      # Egress blocked (P8-69, every job holding id-token: write). Classes: GitHub API (api: server.json, cosign-installer);
+      # the mcp-publisher and cosign downloads (github.com, release-assets); OIDC token (token.actions); Sigstore trusted
+      # root for `cosign verify-blob` (tuf-repo-cdn); the registry (validate, login, publish, listing). Derived from the
+      # job's steps, not yet from an audited run: a blocked call fails the job and shows in the harden-runner log; add
+      # that exact host in a pull request (docs/dev/releasing.md). Never a wildcard
+      # (scripts/test/workflow-hardening.test.ts).
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            github.com:443
+            release-assets.githubusercontent.com:443
+            token.actions.githubusercontent.com:443
+            tuf-repo-cdn.sigstore.dev:443
+            registry.modelcontextprotocol.io:443
+      - name: Check the inputs
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::bad version"; exit 1; }
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::bad commit"; exit 1; }
+      - name: Read server.json at this commit (no checkout)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/registry"
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/${GITHUB_REPOSITORY}/contents/server.json?ref=${GITHUB_SHA}" > "$RUNNER_TEMP/registry/server.json"
+      # Before any download or login: server.json must describe exactly this release.
+      - name: server.json matches the release
+        working-directory: ${{ runner.temp }}/registry
+        run: |
+          jq -e --arg v "$VERSION" --arg n "$SERVER_NAME" '
+            .name == $n and .version == $v and (.packages | length) > 0 and all(.packages[]; .version == $v)
+          ' server.json >/dev/null || {
+            echo "::error::server.json does not describe ${SERVER_NAME} ${VERSION} (name, version and every package version must match)"
+            exit 1
+          }
+      - id: listed
+        name: Already listed?
+        run: |
+          url="${REGISTRY_URL}/v0/servers/${SERVER_NAME//\//%2F}/versions/${VERSION}"
+          code="$(curl --silent --show-error --output "$RUNNER_TEMP/listing.json" --write-out '%{http_code}' "$url")" || {
+            echo "::error::could not reach the MCP Registry"; exit 1
+          }
+          case "$code" in
+            200)
+              echo "::notice::${SERVER_NAME} ${VERSION} is already listed in the MCP Registry; nothing published"
+              printf '%s\n' "${SERVER_NAME} ${VERSION} was already listed in the MCP Registry; nothing published." \
+                >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+              echo "listed=true" >> "$GITHUB_OUTPUT" ;;
+            404) echo "listed=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::unexpected HTTP ${code} from ${url}"; exit 1 ;;
+          esac
+      - if: steps.listed.outputs.listed == 'false'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      # Pinned digest first, then the Sigstore bundle against the registry's release workflow for this exact tag. The
+      # binary is extracted only after both pass.
+      - name: Download and verify mcp-publisher
+        if: steps.listed.outputs.listed == 'false'
+        working-directory: ${{ runner.temp }}
+        run: |
+          [[ "$MCP_PUBLISHER_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::bad mcp-publisher version"; exit 1; }
+          file="mcp-publisher_linux_amd64.tar.gz"
+          base="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$file" "$base/$file"
+          curl --fail --location --silent --show-error --output "$file.sigstore.json" "$base/$file.sigstore.json"
+          echo "${MCP_PUBLISHER_SHA256}  $file" | sha256sum -c --strict -
+          cosign verify-blob \
+            --bundle "$file.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "$file"
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$file" -C "$RUNNER_TEMP/bin" mcp-publisher
+          "$RUNNER_TEMP/bin/mcp-publisher" --version
+      - name: Validate, sign in with OIDC and publish
+        if: steps.listed.outputs.listed == 'false'
+        working-directory: ${{ runner.temp }}/registry
+        run: |
+          publisher="$RUNNER_TEMP/bin/mcp-publisher"
+          "$publisher" validate server.json
+          "$publisher" login github-oidc --registry "$REGISTRY_URL"
+          "$publisher" publish server.json
+      - name: Check the listing
+        if: steps.listed.outputs.listed == 'false'
+        run: |
+          url="${REGISTRY_URL}/v0/servers/${SERVER_NAME//\//%2F}/versions/${VERSION}"
+          for attempt in 1 2 3 4 5 6; do
+            if curl --fail --silent --show-error --output /dev/null "$url"; then
+              echo "::notice::${SERVER_NAME} ${VERSION} is listed in the MCP Registry"
+              printf '%s\n' "${SERVER_NAME} ${VERSION} is listed in the MCP Registry." >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+              exit 0
+            fi
+            echo "not listed yet (attempt ${attempt})"; sleep 10
+          done
+          echo "::error::published, but ${url} does not answer yet; check the listing by hand"; exit 1

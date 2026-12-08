@@ -44,9 +44,17 @@ The repository root holds [`server.json`](../../server.json) for the
 the matching `mcpName` (`io.github.mhidalgo-lab/relic-bridge`), which the registry checks to verify the namespace.
 `node scripts/release.ts sync-version` keeps its versions equal to the CLI package's, and `pnpm lint` checks it.
 
-There is no `remotes` entry: every self-hosted deployment has its own URL. Publishing is a maintainer step and is not
-automated yet; `mcp-publisher validate` (1.8.23) accepted `server.json` 0.13.2 against the live registry on 2026-12-08.
-After the npm release, from the repository root:
+There is no `remotes` entry: every self-hosted deployment has its own URL.
+
+Each release lists its version automatically: the release workflow's `registry` job publishes `server.json` with
+`mcp-publisher login github-oidc` (GitHub Actions OIDC, no token) once the version is live on npm, and a rerun finds the
+version already listed and publishes nothing ([releasing](../dev/releasing.md#mcp-registry-listing-p8-125)). Check the
+listing: `curl "https://registry.modelcontextprotocol.io/v0/servers?search=relic-bridge"`.
+
+### Manual fallback
+
+Only when the job cannot run (for a version that must be listed by hand). After the npm release, from the repository
+root at the release tag:
 
 1. Sign in as an **Owner** of the `mhidalgo-lab` organization with a personal access token:
    `mcp-publisher login github --token <token>`, typed in your own terminal (never in a chat or a file). Classic token:
@@ -59,4 +67,3 @@ The plain `mcp-publisher login github` (browser) is **not enough**: it cannot re
 `io.github.<your-user>/*` and the publish of `io.github.mhidalgo-lab/relic-bridge` is refused
 ([RESEARCH §30](../RESEARCH.md)).
 Do not rename the server to the personal namespace instead: `mcpName` in the published npm package fixes the name.
-Publishing from GitHub Actions with OIDC (no token) is the way to automate it.

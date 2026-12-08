@@ -2,11 +2,11 @@
 id: P8-125
 title: Publish to the MCP Registry from the release workflow (GitHub OIDC)
 phase: 8
-status: todo
+status: review
 priority: medium
 depends_on: []
 adr: []
-owner: ""
+owner: "claude"
 ---
 
 # P8-125 — Publish to the MCP Registry from the release workflow (GitHub OIDC)
@@ -48,14 +48,14 @@ agility-bridge plans the same job as its P9-31; whichever lands first is the mod
   the registry orders it against a higher version; until decided, the job runs only on `main`.
 
 ## Acceptance criteria
-- [ ] The job is skipped on pull requests, on runs that publish nothing, in mode `publish`, and on `release/*`.
-- [ ] A rerun after a successful publish reports the version as already listed and succeeds without publishing.
-- [ ] A `server.json` whose version differs from the release version fails the job before any login.
-- [ ] A tampered or unverifiable `mcp-publisher` archive fails the job before it runs.
-- [ ] The job holds no token or secret; it authenticates with `login github-oidc` only.
-- [ ] `scripts/test/workflow-hardening.test.ts` and `scripts/test/release.test.ts` cover the new job (pins, blocked
+- [x] The job is skipped on pull requests, on runs that publish nothing, in mode `publish`, and on `release/*`.
+- [x] A rerun after a successful publish reports the version as already listed and succeeds without publishing.
+- [x] A `server.json` whose version differs from the release version fails the job before any login.
+- [x] A tampered or unverifiable `mcp-publisher` archive fails the job before it runs.
+- [x] The job holds no token or secret; it authenticates with `login github-oidc` only.
+- [x] `scripts/test/workflow-hardening.test.ts` and `scripts/test/release.test.ts` cover the new job (pins, blocked
       egress, permissions, conditions) and pass.
-- [ ] `pnpm lint && pnpm typecheck && pnpm test` pass.
+- [x] `pnpm lint && pnpm typecheck && pnpm test` pass.
 - [ ] After the first real run, the listing shows the version
       (`curl "https://registry.modelcontextprotocol.io/v0/servers?search=relic-bridge"`), recorded with the date in
       `docs/guide/registry-listing.md`.
@@ -77,3 +77,12 @@ Relic key or user data is involved.
 - A `remotes` entry for hosted deployments (every deployment has its own URL).
 - Plugin marketplaces and Anthropic's directory (owner submissions).
 - agility-bridge (its own P9-31).
+
+## Notes (implementation)
+- Already-listed check uses the exact `GET /v0/servers/<name>/versions/<v>` (200 / 404) instead of `?search=`, which is
+  a substring match ([RESEARCH §30](../../RESEARCH.md)).
+- Both verifications, not one: the sha256 pin (Renovate bumps tag and digest) and `cosign verify-blob` against the
+  registry's release workflow for that tag, so a Renovate bump to an archive the registry did not sign still fails.
+- Backports: decided not to list them (`docs/dev/releasing.md`, *MCP Registry listing*); the job stays `main`-only.
+- Open until the first real run: the last criterion (listing recorded with the date) and confirming the derived egress
+  allowlist from the harden-runner log.

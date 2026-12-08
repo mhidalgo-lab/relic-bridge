@@ -8,10 +8,16 @@ ARG NODE_RUNTIME_IMAGE=gcr.io/distroless/nodejs26-debian13:nonroot@sha256:856db4
 # needs no emulation (the runtime stage only copies files).
 FROM --platform=$BUILDPLATFORM ${NODE_BUILD_IMAGE} AS build
 WORKDIR /src
-# pnpm from the `packageManager` field of package.json. Node 25+ no longer bundles corepack (P8-124), so install a
-# pinned release from npm first; corepack then fetches exactly the pnpm version `packageManager` names.
-RUN npm install --global --no-fund --no-audit corepack@0.36.0 \
- && corepack enable
+# pnpm from the `packageManager` field of package.json. Node 25+ no longer bundles corepack (P8-124): fetch a release
+# pinned by sha256 (OpenSSF Scorecard counts any `npm install` as unpinned) and run its own `enable`; corepack then
+# fetches exactly the pnpm version `packageManager` names. corepack has no dependencies. To update it, change the
+# version and the checksum together (`curl -sL <url> | sha256sum`; npm's dist.integrity is the sha512 of the same file).
+ADD --checksum=sha256:9128cfe26aee0c99f4fc68c15c6b8b12309a68be0de2c012cdfea2a463cb722f \
+    https://registry.npmjs.org/corepack/-/corepack-0.36.0.tgz /tmp/corepack.tgz
+RUN mkdir /opt/corepack \
+ && tar -xzf /tmp/corepack.tgz -C /opt/corepack --strip-components=1 \
+ && rm /tmp/corepack.tgz \
+ && node /opt/corepack/dist/corepack.js enable --install-directory /usr/local/bin
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY apps/cli/package.json apps/cli/
 COPY packages/admin-ui/package.json packages/admin-ui/

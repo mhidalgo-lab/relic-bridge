@@ -18,7 +18,8 @@ distroless runtime on Node 24.
 
 ## Scope
 - `Dockerfile`: build stage `node:26-trixie-slim`, runtime `gcr.io/distroless/nodejs26-debian13:nonroot`, both by
-  digest; install `corepack@0.36.0` from npm before `corepack enable`.
+  digest; fetch the `corepack` 0.36.0 tarball pinned by sha256 (`ADD --checksum`) and run its `enable`
+  (first done with `npm install --global`, which OpenSSF Scorecard flagged as unpinned: code scanning alert #35).
 - `.nvmrc` → 26.
 - `renovate.json`: hold `@types/node` below 25, so the typings match the oldest supported Node (`engines.node`
   `>=24.11.0`, unchanged) and never offer an API Node 24 lacks.
@@ -31,7 +32,7 @@ distroless runtime on Node 24.
 - [x] The npm package's `engines.node` stays `>=24.11.0`; CI still tests Node 24 and 26.
 
 ## Security notes
-T18: one more registry download in the build stage (pinned `corepack@0.36.0`); the runtime stage is unchanged in
+T18: one more registry download in the build stage (`corepack` 0.36.0, pinned by sha256); the runtime stage is unchanged in
 shape (distroless, non-root, digest-pinned). THREAT_MODEL §5a updated.
 
 ## Docs to update

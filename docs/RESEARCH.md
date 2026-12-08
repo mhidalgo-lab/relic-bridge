@@ -512,6 +512,8 @@ and known issues before Phase 1.
   GHSA-xjj6-f33q-929c, GHSA-4w7w-5xrc-9h26, GHSA-2m5v-pch6-74hx, GHSA-qrxm-fqhp-jwvm and four moderate advisories, and
   the transitive `zod` 4.6.5 (`@anthropic-ai/sdk`, `@cloudflare/vitest-plugin`) to 4.6.7 (GHSA-mrhx-c7xc-m3w5). No
   shipped artifact contains `undici`; the shipped packages already pinned `zod` 4.6.7.
+  Removed 2026-12-08: miniflare (wrangler 4.171.0) resolves undici 7.30.2 and the docs site 8.14.1 on their own, so
+  neither range selector matched anything any more (Renovate PR #392 had also pointed the 7.x selector at 8.14.1).
 - Same approach on 2026-12-07: `ws` overridden to 8.23.1 (miniflare via `wrangler` 4.166.0 and
   `@cloudflare/vitest-plugin` 1.9.0 pins 8.21.0; GHSA-37g9-w4hg-h9qr, high) until wrangler 4.171.0 lands (#381; the
   override was removed once miniflare pinned 8.23.1 itself), and the

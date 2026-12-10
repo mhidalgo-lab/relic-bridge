@@ -395,4 +395,5 @@ Generated from task front matter (`pnpm tasks index`). Status lives in each task
 | P8-124 | [Move the Docker image and the dev default to Node 26](tasks/phase-8-hardening-launch/P8-124-node-26-image.md) | medium | — | done |
 | P8-125 | [Publish to the MCP Registry from the release workflow (GitHub OIDC)](tasks/phase-8-hardening-launch/P8-125-registry-publish-oidc.md) | medium | — | review |
 | P8-126 | [Confirm the MCP Registry listing and egress allowlist after the first release](tasks/phase-8-hardening-launch/P8-126-registry-first-run-check.md) | medium | P8-125 | todo |
+| P8-127 | [README badges for the M8ven and mcprush directory listings](tasks/phase-8-hardening-launch/P8-127-directory-badges.md) | low | — | review |
 <!-- tasks:end -->

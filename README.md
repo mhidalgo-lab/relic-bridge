@@ -14,6 +14,8 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/mhidalgo-lab/relic-bridge/badge)](https://scorecard.dev/viewer/?uri=github.com/mhidalgo-lab/relic-bridge)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15490/badge)](https://www.bestpractices.dev/projects/15490)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![M8ven Score](https://m8ven.ai/badge/mcp/mhidalgo-lab/relic-bridge)](https://m8ven.ai/mcp/mhidalgo-lab/relic-bridge?s=readme)
+[![Relic Bridge MCP on mcprush](https://mcprush.com/badge/relic-bridge-mcp/score.svg)](https://mcprush.com/to/relic-bridge-mcp?ref=badge)
 
 An open-source [Model Context Protocol](https://modelcontextprotocol.io) server that lets AI agents (Claude Code,
 Claude Desktop, claude.ai, Claude mobile, Cursor, VS Code, …) query **New Relic** through the **NerdGraph** API using

@@ -46,15 +46,24 @@ const INTERNAL_SUFFIXES: readonly string[] = [
   'onion',
 ];
 
-/** A refused client: `reason` is a stable code for logs (never shown to the caller, never contains input). */
+/**
+ * A refused client: `reason` is a stable code for logs (never shown to the caller, never contains input). `transient`:
+ * the document could not be read right now (timeout, network failure, `429` or `5xx`), as opposed to a document that
+ * was read and is unusable; a client in use may then keep its last validated copy (P8-129).
+ */
 export class ClientMetadataError extends Error {
   readonly reason: string;
-  constructor(reason: string) {
+  readonly transient: boolean;
+  constructor(reason: string, transient = false) {
     super(`client metadata refused: ${reason}`);
     this.name = 'ClientMetadataError';
     this.reason = reason;
+    this.transient = transient;
   }
 }
+
+/** Statuses after which the same document may well be served again shortly (rate limited, server trouble). */
+const isTransientStatus = (status: number): boolean => status === 408 || status === 429 || status >= 500;
 
 // ------------------------------------------------------------------------------------------------- addresses
 
@@ -456,13 +465,15 @@ export async function fetchMetadataDocument(
     try {
       response = await fetcher(clientId, { signal: controller.signal });
     } catch {
-      throw new ClientMetadataError(controller.signal.aborted ? 'timeout' : 'fetch_failed');
+      throw new ClientMetadataError(controller.signal.aborted ? 'timeout' : 'fetch_failed', true);
     }
     // No redirects: a document must be served from its own URL (and a redirect could lead anywhere, T11).
     if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
       throw new ClientMetadataError('redirect');
     }
-    if (response.status !== 200) throw new ClientMetadataError('http_status');
+    if (response.status !== 200) {
+      throw new ClientMetadataError('http_status', isTransientStatus(response.status));
+    }
     const mediaType = (response.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
     if (!JSON_TYPE.test(mediaType)) throw new ClientMetadataError('content_type');
     const declared = response.headers.get('content-length');
@@ -473,7 +484,7 @@ export async function fetchMetadataDocument(
     try {
       bytes = await readBoundedBytes(response.body, CIMD_MAX_BYTES, controller.signal);
     } catch {
-      throw new ClientMetadataError(controller.signal.aborted ? 'timeout' : 'fetch_failed');
+      throw new ClientMetadataError(controller.signal.aborted ? 'timeout' : 'fetch_failed', true);
     }
     if (bytes === null) throw new ClientMetadataError('too_large');
     let text: string;

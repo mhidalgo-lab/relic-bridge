@@ -223,9 +223,15 @@ export function oauthClientsSuite(): void {
           redirectHosts: ['claude.ai'],
         }),
       ]);
+      // The app is in use: its last validated copy is kept for transient fetch failures (P8-129).
+      const lastGood = async () =>
+        (await h.world.storage.kv.list({ prefix: 'oauth-cimd-last:' })).keys.length;
+      expect(await lastGood()).toBe(1);
       // Removal works while the cached record is still there, and the client can start over (consent again).
       const removed = await api('POST', '/oauth/clients/remove', owner.headers, { clientId: CLAUDE_AI_ID });
       expect(removed.status, removed.text).toBe(200);
+      // ...and the copy goes too, so a failing fetch can't bring the removed app back.
+      expect(await lastGood()).toBe(0);
       expect(data(removed)).toMatchObject({ devicesRevoked: 1 });
       expect((await cimd.mcp('prod', t.access_token)).status).toBe(401);
       expect((await refresh(cimd, t)).status).toBe(400);

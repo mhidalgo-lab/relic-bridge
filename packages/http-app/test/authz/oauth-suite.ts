@@ -1118,6 +1118,77 @@ export function oauthSuite(): void {
       expect(JSON.parse(refused.text)).toMatchObject({ error: 'invalid_client' });
     });
 
+    it('a client in use keeps its last validated document through transient fetch failures only (P8-129)', async () => {
+      cimd.clientId = CLAUDE_AI_ID;
+      cimd.redirectUri = CLAUDE_AI_CALLBACK;
+      let t = await cimd.tokens('prod');
+      const expire = async () => {
+        advance(3_601_000);
+        await h.world.storage.kv.delete(`oauth:client:${CLAUDE_AI_ID}`);
+      };
+      const refresh = async () => {
+        const res = await cimd.form('/oauth/token', {
+          grant_type: 'refresh_token',
+          refresh_token: t.refresh_token,
+          client_id: CLAUDE_AI_ID,
+          resource: resourceOf('prod'),
+        });
+        if (res.status === 200) {
+          t = JSON.parse(res.text) as Tokens;
+          secrets.push(t.access_token, t.refresh_token);
+        }
+        return res;
+      };
+      const stale = () =>
+        h.logLines.filter((l) => l.includes('using its last validated copy') && !l.includes(CLAUDE_AI_ID));
+      // Rate limited, server trouble, unreachable: the last validated copy keeps the app working.
+      const transient: Record<string, () => Response> = {
+        '429': () => new Response('slow down', { status: 429 }),
+        '503': () => new Response('down', { status: 503 }),
+        fetch_failed: () => {
+          throw new TypeError('connect refused');
+        },
+      };
+      for (const [what, make] of Object.entries(transient)) {
+        docs.docs.set(CLAUDE_AI_ID, make);
+        await expire();
+        const before = docs.calls.length;
+        const res = await refresh();
+        expect(res.status, `${what}: ${res.text}`).toBe(200);
+        expect(docs.calls.length, what).toBe(before + 1);
+      }
+      expect(stale()).toHaveLength(3);
+      expect(stale()[0]).toContain('"clientHost":"claude.ai"');
+      // A document that was read and is unusable (gone, or changed) is never papered over.
+      docs.docs.set(CLAUDE_AI_ID, () => new Response('gone', { status: 404 }));
+      await expire();
+      expect((await refresh()).status).toBe(400);
+      docs.docs.set(CLAUDE_AI_ID, jsonDoc(claudeAiDoc({ client_id: 'https://claude.ai/other' })));
+      await expire();
+      expect((await refresh()).status).toBe(400);
+      // Back to normal: a fresh fetch renews the copy.
+      docs.docs.set(CLAUDE_AI_ID, jsonDoc(claudeAiDoc()));
+      await expire();
+      expect((await refresh()).status).toBe(200);
+      // The copy lives a bounded time after the last successful fetch: once it is gone, a 429 refuses again.
+      await h.world.storage.kv.delete(
+        (await h.world.storage.kv.list({ prefix: 'oauth-cimd-last:' })).keys[0]?.name ?? '',
+      );
+      docs.docs.set(CLAUDE_AI_ID, transient['429'] as () => Response);
+      await expire();
+      expect((await refresh()).status).toBe(400);
+      expect(stale()).toHaveLength(3);
+    });
+
+    it('a client never used gets no stale copy: a transient failure refuses it (P8-129)', async () => {
+      docs.docs.set(CLAUDE_AI_ID, () => new Response('slow down', { status: 429 }));
+      cimd.clientId = CLAUDE_AI_ID;
+      cimd.redirectUri = CLAUDE_AI_CALLBACK;
+      const { res } = await cimd.authorize('prod');
+      expect(res.status).toBe(400);
+      expect((await h.world.storage.kv.list({ prefix: 'oauth-cimd-last:' })).keys).toEqual([]);
+    });
+
     it('claude.ai (DCR request shape) registers and completes the flow', async () => {
       const res = await cimd.registerRaw({
         client_name: 'Claude',

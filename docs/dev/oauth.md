@@ -109,6 +109,12 @@ failures are not cached). Cached documents never cost budget. A validated docume
 - **Cache**: the record lives for the document's `Cache-Control` lifetime (`s-maxage` / `max-age`) clamped to
   5 min – 24 h; 1 h without the header; 5 min for `no-store` / `no-cache` / `private` (it must survive one authorization).
   Errors are never cached. A changed document takes effect when the record expires.
+- **Stale-if-error** (P8-129): a client in use (it completed a token exchange, or the refresh token names its grant)
+  also keeps its last validated record for 24 h after the fetch that validated it (`oauth-cimd-last:<sha256>`). When
+  fetching the document again fails *transiently* (timeout, network failure, `408`, `429`, `5xx`; seen in practice:
+  `github.com` answering `429` to Cloudflare's shared egress) that copy is put back for 5 min and the request goes on,
+  with a warning naming the reason and host. A document that was read and is unusable (`404`, a redirect, wrong
+  `client_id`, …) never uses the copy, a client never used has none, and removing the client deletes it.
 - **Failures** (refused id, fetch error, invalid document) are a `400 invalid_client` JSON page, never a redirect and
   never a 500. The stable reason (`client_id_ip_literal`, `redirect`, `too_large`, `client_id_mismatch`,
   `no_usable_redirect_uri`, `cimd_disabled`, …) and the client id's host go to the log (`oauth client refused`).

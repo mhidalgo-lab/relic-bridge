@@ -345,7 +345,7 @@ const CIMD_USED_PREFIX = 'oauth-cimd-used:';
  */
 const CIMD_LAST_GOOD_PREFIX = 'oauth-cimd-last:';
 /** How long after its last successful fetch a client in use may keep working through transient fetch failures. */
-export const CIMD_STALE_TTL_S = CIMD_MAX_TTL_S;
+export const CIMD_STALE_TTL_S: number = CIMD_MAX_TTL_S;
 /** Unused records looked at, oldest first, when one has to make room (others may be taken by concurrent requests). */
 const CIMD_EVICTION_TRIES = 5;
 /** Shared registration counter windows (`kv`, outside the provider's `oauth:` namespace). */

@@ -1140,7 +1140,9 @@ export function oauthSuite(): void {
         return res;
       };
       const stale = () =>
-        h.logLines.filter((l) => l.includes('using its last validated copy') && !l.includes(CLAUDE_AI_ID));
+        h.logLines
+          .map((l) => JSON.parse(l) as Record<string, unknown>)
+          .filter((l) => String(l['msg']).includes('using its last validated copy'));
       // Rate limited, server trouble, unreachable: the last validated copy keeps the app working.
       const transient: Record<string, () => Response> = {
         '429': () => new Response('slow down', { status: 429 }),
@@ -1158,7 +1160,12 @@ export function oauthSuite(): void {
         expect(docs.calls.length, what).toBe(before + 1);
       }
       expect(stale()).toHaveLength(3);
-      expect(stale()[0]).toContain('"clientHost":"claude.ai"');
+      for (const line of stale()) {
+        // The host only: never the client id (its path) or the document.
+        expect(line['clientHost']).toBe('claude.ai');
+        expect(Object.values(line)).not.toContain(CLAUDE_AI_ID);
+      }
+      expect(stale().map((l) => l['reason'])).toEqual(['http_status', 'http_status', 'fetch_failed']);
       // A document that was read and is unusable (gone, or changed) is never papered over.
       docs.docs.set(CLAUDE_AI_ID, () => new Response('gone', { status: 404 }));
       await expire();

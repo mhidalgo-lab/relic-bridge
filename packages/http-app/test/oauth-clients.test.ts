@@ -325,6 +325,32 @@ describe('fetchMetadataDocument', () => {
     ).toBe(ID);
   });
 
+  it('marks only failures to read the document right now as transient (P8-129)', async () => {
+    const transient = async (fetcher: Parameters<typeof fetchMetadataDocument>[1]): Promise<boolean> => {
+      try {
+        await fetchMetadataDocument(ID, fetcher, 0);
+      } catch (error) {
+        expect(error).toBeInstanceOf(ClientMetadataError);
+        return (error as ClientMetadataError).transient;
+      }
+      throw new Error('expected a refusal');
+    };
+    for (const status of [408, 429, 500, 502, 503, 504]) {
+      expect(await transient(async () => json('{}', {}, status)), String(status)).toBe(true);
+    }
+    expect(
+      await transient(async () => {
+        throw new TypeError('connect refused');
+      }),
+    ).toBe(true);
+    for (const status of [201, 401, 403, 404, 410]) {
+      expect(await transient(async () => json('{}', {}, status)), String(status)).toBe(false);
+    }
+    expect(await transient(async () => new Response(null, { status: 302 }))).toBe(false);
+    expect(await transient(async () => json('{'))).toBe(false);
+    expect(await transient(async () => json(JSON.stringify(doc({ client_id: 'x' }))))).toBe(false);
+  });
+
   it('refuses redirects, errors, other media types, oversized and broken bodies', async () => {
     const big = JSON.stringify(doc({ pad: 'x'.repeat(CIMD_MAX_BYTES) }));
     expect(

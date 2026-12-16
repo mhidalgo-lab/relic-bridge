@@ -397,4 +397,5 @@ Generated from task front matter (`pnpm tasks index`). Status lives in each task
 | P8-126 | [Confirm the MCP Registry listing and egress allowlist after the first release](tasks/phase-8-hardening-launch/P8-126-registry-first-run-check.md) | medium | P8-125 | todo |
 | P8-127 | [README badges for the M8ven and mcprush directory listings](tasks/phase-8-hardening-launch/P8-127-directory-badges.md) | low | — | review |
 | P8-128 | [Worker boot survives a waiter whose shared boot belongs to an ended request](tasks/phase-8-hardening-launch/P8-128-boot-cross-request-promise.md) | high | — | review |
+| P8-129 | [Client metadata documents survive transient fetch failures for clients in use](tasks/phase-8-hardening-launch/P8-129-cimd-stale-if-error.md) | high | — | review |
 <!-- tasks:end -->

@@ -395,11 +395,11 @@ jobs:
       SERVER_NAME: io.github.mhidalgo-lab/relic-bridge
       REGISTRY_URL: https://registry.modelcontextprotocol.io
       # renovate: datasource=github-release-attachments depName=modelcontextprotocol/registry
-      MCP_PUBLISHER_VERSION: v1.8.23
+      MCP_PUBLISHER_VERSION: v1.8.28
       # sha256 of mcp-publisher_linux_amd64.tar.gz, pinned here (P8-07) so a tampered release cannot replace it. Renovate
       # (P8-70) bumps the tag and this digest together; the Sigstore check below then proves the new archive was built
       # by the registry's own release workflow for that tag. scripts/test/tool-pins.test.ts checks the pair.
-      MCP_PUBLISHER_SHA256: d338561760933e87af6dfce4673b0b9e76d2bb7b954f8d090a9285a77a2d449c
+      MCP_PUBLISHER_SHA256: 8ba42ca239ce11eea875c006dd258e7992ee0bbac2ebc8adcb3a5aeeb9493943
     steps:
       # Egress blocked (P8-69, every job holding id-token: write). Classes: GitHub API (api: server.json, cosign-installer);
       # the mcp-publisher and cosign downloads (github.com, release-assets); OIDC token (token.actions); Sigstore trusted

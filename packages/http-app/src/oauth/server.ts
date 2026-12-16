@@ -39,6 +39,7 @@ import { type CredentialRecord, type KvRepository, SLUG_RE, type Storage } from 
 import type { Context } from 'hono';
 import type { AdminAuditEvent } from '../audit.ts';
 import {
+  CIMD_MAX_TTL_S,
   CIMD_MIN_TTL_S,
   ClientMetadataError,
   type ClientMetadataFetch,
@@ -338,6 +339,13 @@ export const MAX_OAUTH_CIMD_CLIENTS = 200;
 const CIMD_UNUSED_PREFIX = 'oauth-cimd-new:';
 /** `<sha256(client id)>`: a metadata-document client that completed a token exchange. */
 const CIMD_USED_PREFIX = 'oauth-cimd-used:';
+/**
+ * `<sha256(client id)>`: the last validated record of a metadata-document client in use, kept {@link CIMD_STALE_TTL_S}
+ * from the fetch that validated it. Used only when fetching the document again fails transiently (P8-129).
+ */
+const CIMD_LAST_GOOD_PREFIX = 'oauth-cimd-last:';
+/** How long after its last successful fetch a client in use may keep working through transient fetch failures. */
+export const CIMD_STALE_TTL_S: number = CIMD_MAX_TTL_S;
 /** Unused records looked at, oldest first, when one has to make room (others may be taken by concurrent requests). */
 const CIMD_EVICTION_TRIES = 5;
 /** Shared registration counter windows (`kv`, outside the provider's `oauth:` namespace). */
@@ -899,7 +907,10 @@ export function createOAuthRuntime(deps: OAuthRuntimeDeps): OAuthRuntime {
     if (unused === null) return;
     const ttl = (JSON.parse(unused) as { readonly ttl?: unknown }).ttl;
     const record = (await env.OAUTH_KV.get(`client:${clientId}`)) as string | null;
-    if (record !== null && typeof ttl === 'number' && ttl > CIMD_MIN_TTL_S) {
+    if (record === null) return;
+    // In use from now on: its record may outlive a transient fetch failure (P8-129).
+    await deps.kv.put(`${CIMD_LAST_GOOD_PREFIX}${id}`, record, { expirationTtl: CIMD_STALE_TTL_S });
+    if (typeof ttl === 'number' && ttl > CIMD_MIN_TTL_S) {
       await env.OAUTH_KV.put(`client:${clientId}`, record, { expirationTtl: ttl });
     }
   };
@@ -909,6 +920,9 @@ export function createOAuthRuntime(deps: OAuthRuntimeDeps): OAuthRuntime {
    * none is cached. Resolves null when the request may go on (not a URL client id, or resolved), else a stable reason.
    * Errors are never cached. A client in use ({@link cimdInUse}) stores its document for its (bounded) HTTP cache
    * lifetime; any other client's record lives {@link CIMD_MIN_TTL_S} and counts toward {@link MAX_OAUTH_CIMD_CLIENTS}.
+   * Stale-if-error (P8-129): when the fetch fails transiently (timeout, network, `429`, `5xx`) a client in use keeps its
+   * last validated record, at most {@link CIMD_STALE_TTL_S} after the fetch that validated it, put back for
+   * {@link CIMD_MIN_TTL_S} so the document is tried again soon. A document that was read and is unusable never does.
    */
   const resolveClient = async (
     clientId: string | null | undefined,
@@ -948,12 +962,29 @@ export function createOAuthRuntime(deps: OAuthRuntimeDeps): OAuthRuntime {
     try {
       fetched = await fetchMetadataDocument(clientId, cimd.fetch, Math.floor(clock.now() / 1000));
     } catch (error) {
-      return error instanceof ClientMetadataError ? error.reason : 'fetch_failed';
+      const reason = error instanceof ClientMetadataError ? error.reason : 'fetch_failed';
+      const transient = !(error instanceof ClientMetadataError) || error.transient;
+      if (transient && (await cimdInUse(clientId, refreshToken))) {
+        const lastGood = await deps.kv.get(`${CIMD_LAST_GOOD_PREFIX}${await sha256Hex(clientId)}`);
+        if (lastGood !== null) {
+          await env.OAUTH_KV.put(`client:${clientId}`, lastGood, { expirationTtl: CIMD_MIN_TTL_S });
+          // The host only, never the client id's path or the document (like a refusal).
+          logger.warn('oauth client metadata document unavailable; using its last validated copy', {
+            reason,
+            clientHost: new URL(clientId).hostname,
+          });
+          return null;
+        }
+      }
+      return reason;
     }
     const { client, ttlSeconds } = fetched;
     const record = JSON.stringify(client);
     if (await cimdInUse(clientId, refreshToken)) {
       await env.OAUTH_KV.put(`client:${clientId}`, record, { expirationTtl: ttlSeconds });
+      await deps.kv.put(`${CIMD_LAST_GOOD_PREFIX}${await sha256Hex(clientId)}`, record, {
+        expirationTtl: CIMD_STALE_TTL_S,
+      });
       return null;
     }
     await makeCimdRoom();
@@ -1584,6 +1615,8 @@ export function createOAuthRuntime(deps: OAuthRuntimeDeps): OAuthRuntime {
         const id = await sha256Hex(clientId);
         await deps.kv.delete(`${CIMD_USED_PREFIX}${id}`);
         await deps.kv.delete(`${CIMD_UNUSED_PREFIX}${id}`);
+        // A removed app must not come back through its last validated copy (P8-129).
+        await deps.kv.delete(`${CIMD_LAST_GOOD_PREFIX}${id}`);
       }
       const resumed = saved !== null;
       const helpers = (await server([])).getOAuthApi(env);

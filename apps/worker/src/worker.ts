@@ -116,6 +116,11 @@ export interface WorkerOptions {
   readonly now?: () => number;
   /** How long a request waits for the boot in flight before it boots itself (tests). Default: `BOOT_WAIT_MS`. */
   readonly bootWaitMs?: number;
+  /**
+   * How a request sees a boot that another request started (tests: workerd's rejection of a promise whose request has
+   * ended). Default: the promise itself.
+   */
+  readonly joinBoot?: <T>(boot: Promise<T>) => Promise<T>;
   /** Retention purge budget per run (tests). Default: `PURGE_BATCH_ROWS`, `PURGE_MAX_BATCHES`, `PURGE_BUDGET_MS`. */
   readonly purge?: Partial<PurgeBudget>;
   /** Expired `kv` row purge budget per run (tests). Default: `DEFAULT_KV_PURGE_BUDGET`. */
@@ -484,8 +489,11 @@ async function boot(env: WorkerEnv, options: WorkerOptions): Promise<Runtime> {
  *
  * Boot is single-flight per isolate (P3-12): the first request that finds no runtime starts the boot and concurrent
  * requests wait for that promise, so a cold isolate opens the storage once however many requests arrive. workerd ties
- * I/O to the request that started it, so a boot whose owner was cancelled may never settle; a waiter therefore waits
- * at most `bootWaitMs`, then starts a boot of its own (which later waiters share). Failed boots back off
+ * I/O to the request that started it, so a boot whose owner was cancelled may never settle, or (with
+ * `handle_cross_request_promise_resolution`, the default since 2024-10-14) the waiter's `await` rejects at once with
+ * "This promise was created by a request that has since ended" (P8-128). A waiter therefore waits at most
+ * `bootWaitMs`, and on such a rejection stops waiting at once; either way it starts a boot of its own, or joins a newer
+ * one another waiter already started, which later waiters share. Failed boots back off
  * (`BOOT_BACKOFF_MS`) and are logged once, by the request that ran the boot. The promise and the failure record hold
  * no request data (T21).
  */
@@ -496,9 +504,11 @@ export function createWorker(options: WorkerOptions = {}): WorkerHandler {
   // `env` is fixed for an isolate's lifetime (new secrets or vars mean a new deployment and new isolates); keying the
   // cache on it still rebuilds when a caller hands in a different one (tests).
   let ready: { readonly env: WorkerEnv; readonly runtime: Runtime } | undefined;
-  let inflight: { readonly env: WorkerEnv; readonly promise: Promise<Runtime | null> } | undefined;
-  /** The most recent boot, settled or not: a waiter that times out joins it if it is newer than the one it waited for. */
-  let latest: { readonly env: WorkerEnv; readonly promise: Promise<Runtime | null> } | undefined;
+  type BootEntry = { readonly env: WorkerEnv; readonly promise: Promise<Runtime | null> };
+  const joinBoot = options.joinBoot ?? (<T>(boot: Promise<T>): Promise<T> => boot);
+  let inflight: BootEntry | undefined;
+  /** The most recent boot, settled or not: a waiter that gives up joins it if it is newer than the one it waited for. */
+  let latest: BootEntry | undefined;
   let failed: { readonly env: WorkerEnv; readonly until: number; readonly count: number } | undefined;
 
   /** Boots once and records the outcome; never rejects. */
@@ -555,6 +565,19 @@ export function createWorker(options: WorkerOptions = {}): WorkerHandler {
       failed === undefined ? 1 : Math.max(1, Math.ceil((failed.until - now()) / 1000));
     if (failed?.env === env && now() < failed.until) return backoff();
 
+    /** A newer boot than `entry` to join, or a new boot started here (shared by waiters that give up together). */
+    const takeOver = (entry: BootEntry): Promise<Runtime | null> =>
+      latest !== undefined && latest.env === env && latest !== entry ? join(latest) : startBoot(env);
+    /**
+     * Waits for a boot another request started. When workerd refuses the wait because that request has ended, the
+     * boot can never settle: forget it (so later requests don't wait on it) and take over.
+     */
+    const join = (entry: BootEntry): Promise<Runtime | null> =>
+      joinBoot(entry.promise).catch(() => {
+        if (inflight === entry) inflight = undefined;
+        return takeOver(entry);
+      });
+
     let result: Runtime | null;
     const current = inflight?.env === env ? inflight : undefined;
     if (current === undefined) {
@@ -564,16 +587,13 @@ export function createWorker(options: WorkerOptions = {}): WorkerHandler {
       // The boot in flight did not settle in time (its owner may be gone): boot here, unless another waiter already
       // replaced it. Decided inside the timer callback, so waiters whose timers fire together share one new boot.
       const replacement = new Promise<Runtime | null>((resolve) => {
-        timer = setTimeout(() => {
-          resolve(
-            latest !== undefined && latest.env === env && latest !== current
-              ? latest.promise
-              : startBoot(env),
-          );
-        }, bootWaitMs);
+        timer = setTimeout(() => resolve(takeOver(current)), bootWaitMs);
       });
-      result = await Promise.race([current.promise, replacement]);
-      clearTimeout(timer);
+      try {
+        result = await Promise.race([join(current), replacement]);
+      } finally {
+        clearTimeout(timer);
+      }
     }
     return result ?? backoff();
   };

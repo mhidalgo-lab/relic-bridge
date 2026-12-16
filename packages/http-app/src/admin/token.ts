@@ -12,11 +12,7 @@ const ADMIN_TOKEN_RE = /^[\x21-\x7e]+$/;
 const BEARER_RE = /^[ \t]*bearer[ \t]+([\x21-\x7e]+)[ \t]*$/i;
 
 export type AdminTokenProblem =
-  | 'too_short'
-  | 'too_long'
-  | 'invalid_characters'
-  | 'low_entropy'
-  | 'placeholder';
+  'too_short' | 'too_long' | 'invalid_characters' | 'low_entropy' | 'placeholder';
 
 /** Fewer distinct characters than this is refused: 32 random base64 characters have ~25, 32 random hex ~13. */
 export const MIN_ADMIN_TOKEN_DISTINCT_CHARS: number = 8;

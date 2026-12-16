@@ -197,12 +197,7 @@ export interface AuthFailureInfo {
  * cookie. `oauth` is the unauthenticated OAuth endpoints (P5-01: metadata, authorize, token, registration).
  */
 export type AuthScope =
-  | 'mcp_token'
-  | 'admin_token'
-  | 'passthrough_key'
-  | 'identity'
-  | 'admin_session'
-  | 'oauth';
+  'mcp_token' | 'admin_token' | 'passthrough_key' | 'identity' | 'admin_session' | 'oauth';
 
 /**
  * What a finished MCP request looked like to the hooks. `rpcErrorCode`: the JSON-RPC `error.code` of a JSON answer

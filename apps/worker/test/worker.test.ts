@@ -281,6 +281,35 @@ describe('Worker boot', () => {
     void stuck;
   });
 
+  it('takes over at once when workerd refuses to wait on a boot whose request ended (P8-128)', async () => {
+    const { storage } = await seed(MASTER_KEY);
+    let opened = 0;
+    const openStorage: OpenStorage = () => {
+      opened++;
+      // The first boot's request was cancelled: its I/O never completes.
+      return opened === 1 ? new Promise<never>(() => {}) : storage;
+    };
+    // workerd (`handle_cross_request_promise_resolution`) rejects a wait on a promise of an ended request.
+    let dead: Promise<unknown> | undefined;
+    const joinBoot = <T>(boot: Promise<T>): Promise<T> => {
+      dead ??= boot;
+      return boot === dead
+        ? Promise.reject(new Error('This promise was created by a request that has since ended'))
+        : boot;
+    };
+    // A long wait: the waiters must not depend on the timer.
+    const worker = createWorker({ openStorage, logSink: () => {}, bootWaitMs: 60_000, joinBoot });
+    const stuck = call(worker, env, fakeCtx(), '/health');
+    const waiters = await Promise.all([1, 2, 3].map(() => call(worker, env, fakeCtx(), '/health')));
+    expect(waiters.map((r) => r.status)).toEqual([200, 200, 200]);
+    // The waiters that gave up together share one replacement boot.
+    expect(opened).toBe(2);
+    // The dead boot is forgotten: later requests use the runtime that was kept.
+    expect((await call(worker, env, fakeCtx(), '/health')).status).toBe(200);
+    expect(opened).toBe(2);
+    void stuck;
+  });
+
   it('refuses a master key that does not match the stored key checks', async () => {
     const { storage } = await seed(MASTER_KEY);
     const log = logs();

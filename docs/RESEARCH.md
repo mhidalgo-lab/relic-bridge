@@ -606,8 +606,12 @@ Sources: <https://developers.cloudflare.com/workers/wrangler/configuration/>,
   when one is not a handler (`Incorrect type for map entry …`). The entry file exports the default handler only.
 - **Cross-request I/O**: I/O started by one request belongs to that request; awaiting it from another request is unsafe
   (a cancelled originator leaves waiters hanging, or throws "Cannot perform I/O on behalf of a different request").
-  The Worker therefore never shares an in-flight boot between requests (each cold request boots; the first finished
-  runtime is kept). Caching non-I/O results (keyring, Hono app, in-memory buckets) and binding objects is fine.
+  Since P3-12 the Worker shares one in-flight boot per isolate, but a waiter never trusts it: it waits at most
+  `bootWaitMs`, and with `handle_cross_request_promise_resolution` (default since compatibility date 2024-10-14,
+  [flags](https://developers.cloudflare.com/workers/configuration/compatibility-flags/)) awaiting a promise of a
+  request that has ended rejects at once with "This promise was created by a request that has since ended, so it can
+  never settle" (seen in Workers Logs, 2026-12; P8-128): the waiter then takes over. Caching non-I/O results
+  (keyring, Hono app, in-memory buckets) and binding objects is fine.
 - **`env` identity**: the same `env` object is passed to every request of an isolate (observed under `wrangler dev`),
   so a per-isolate cache can key on it.
 - **Automatic provisioning** (wrangler ≥ 4.45, open beta): D1/KV/R2 bindings without ids work in `wrangler dev`

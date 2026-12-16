@@ -2,7 +2,7 @@
 id: P8-128
 title: Worker boot survives a waiter whose shared boot belongs to an ended request
 phase: 8
-status: review
+status: done
 priority: high
 depends_on: []
 adr: []

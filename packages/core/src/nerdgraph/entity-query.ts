@@ -31,12 +31,7 @@ const TAG_KEY_RE = /^[A-Za-z_][A-Za-z0-9_.]{0,127}$/;
 const UNSAFE_CHARS_RE = /[\p{Cc}\p{Cs}]/u;
 
 export type EntityQueryValue =
-  | string
-  | number
-  | boolean
-  | EntitySearchQuery
-  | EntityTagKey
-  | readonly (string | number)[];
+  string | number | boolean | EntitySearchQuery | EntityTagKey | readonly (string | number)[];
 
 function invalid(message: string): RbError {
   return new RbError(ErrorCode.InputInvalid, message);

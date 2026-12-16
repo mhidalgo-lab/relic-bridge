@@ -504,12 +504,7 @@ export interface AuditLogRepository {
 
 /** JSON-serialisable values. */
 export type JsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | readonly JsonValue[]
-  | { readonly [k: string]: JsonValue };
+  string | number | boolean | null | readonly JsonValue[] | { readonly [k: string]: JsonValue };
 
 export interface SettingsRepository {
   get(key: string): Promise<JsonValue | undefined>;

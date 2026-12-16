@@ -67,8 +67,7 @@ export const CONCURRENCY_PREFIX = 'concurrency:';
 export const QUOTA_PREFIX = 'quota:';
 
 export type AcquireResult =
-  | { readonly ok: true; readonly lease: string }
-  | { readonly ok: false; readonly retryAfterMs: number };
+  { readonly ok: true; readonly lease: string } | { readonly ok: false; readonly retryAfterMs: number };
 
 /** The object's RPC surface, as the Worker sees it through a stub (every call is async over RPC). */
 export interface SharedLimiterRpc {

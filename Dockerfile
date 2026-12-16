@@ -2,7 +2,7 @@
 # runs as a non-root user. Base images are pinned by digest; Renovate updates them.
 
 ARG NODE_BUILD_IMAGE=node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
-ARG NODE_RUNTIME_IMAGE=gcr.io/distroless/nodejs26-debian13:nonroot@sha256:856db4bb580bcae43603aeba041fb63ed778add6d65a48a09dcdf6005a271b2c
+ARG NODE_RUNTIME_IMAGE=gcr.io/distroless/nodejs26-debian13:nonroot@sha256:98f3e55809fbef854a14bbcfc7a83e70906ff818643b60ff1c997a1c9ff49ac9
 
 # Runs on the builder's own architecture: the production dependencies are pure JavaScript, so a multi-arch build
 # needs no emulation (the runtime stage only copies files).

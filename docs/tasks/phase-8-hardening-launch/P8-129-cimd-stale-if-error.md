@@ -2,7 +2,7 @@
 id: P8-129
 title: Client metadata documents survive transient fetch failures for clients in use
 phase: 8
-status: review
+status: done
 priority: high
 depends_on: []
 adr: [0012]

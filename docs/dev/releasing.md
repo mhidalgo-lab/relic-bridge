@@ -149,6 +149,17 @@ npm, and CI cannot approve (`npm stage` subcommands refuse OIDC tokens). Facts a
   consumed, stays in `.changeset/` and keeps `plan` in mode `version`, so nothing is published (#252).
   `node scripts/release.ts check-changesets` (part of `pnpm lint`) refuses such a changeset and names the package to use.
   If one reaches `main` anyway, `plan` prints a warning per file and fails when no pending changeset can be consumed.
+- **Dependency updates release themselves (P8-130).** Renovate pull requests carry no changeset. When the current
+  version is on npm and has its GitHub Release, `plan` compares what the package ships with the tag `v<version>`: the
+  third-party `dependencies` of `apps/cli` (installed by npm) and of the workspace packages tsdown bundles into it (its
+  `workspace:` dependencies, transitively), and the Docker runtime image (`NODE_RUNTIME_IMAGE` in the `Dockerfile`; the
+  image is only rebuilt for a release). On a difference it opens the version PR (mode `version`, with a notice naming
+  the changes), and the `version` job runs `release.ts dependency-changeset`, which writes
+  `.changeset/dependency-updates.md` (`relic-bridge` patch, one line per change, `(bundled)` for code inside the
+  package) before `pnpm version-packages` consumes it, so the file never lands on `main`. With other pending
+  changesets it is added to them. Dev tooling, `site/`, `spikes/`, `apps/worker` and the build image do not count;
+  neither does a change to a transitive dependency only (lock file maintenance): write a changeset by hand for one
+  that matters. Merging the version PR and the two approvals are still needed, as for any release.
 - **Every published minor has a DB upgrade fixture** (`packages/storage/test/fixtures/db/v<minor>.json`, P8-05) and
   `gen-db-fixtures.ts --check` fails once the tag of a minor exists without one (#258). The version PR writes it:
   `pnpm version-packages` ends with `gen-db-fixtures.ts --next-release`, which, when the new version is a stable `X.Y.0`

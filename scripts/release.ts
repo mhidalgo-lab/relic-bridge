@@ -12,6 +12,10 @@
 //                                                  Agent Plugins manifest (P8-122)
 //   node scripts/release.ts check-changesets     → part of `pnpm lint` (P8-84): every pending changeset names only
 //                                                  packages changesets can version (not private, not ignored)
+//   node scripts/release.ts dependency-changeset → (version job, P8-130) writes .changeset/dependency-updates.md when the
+//                                                  dependencies the package ships or the Docker runtime image changed
+//                                                  since v<version> (needs GITHUB_REPOSITORY and GH_TOKEN). `plan` opens
+//                                                  the version PR for such a change even without a pending changeset
 //
 // Only the `relic-bridge` CLI package (apps/cli) is ever published.
 import { execFileSync } from 'node:child_process';
@@ -360,6 +364,252 @@ export function resolveTagCommit(
   return fail(`tag ${tag} is nested too deeply`);
 }
 
+// --- Runtime dependency updates without a changeset (P8-130) ---------------------------------------------------------
+
+/** The parts of a `package.json` that decide what the published package ships. */
+export interface Manifest {
+  name?: unknown;
+  dependencies?: unknown;
+  devDependencies?: unknown;
+}
+
+/** The file of the release that pins the runtime base image of the Docker image (it only ships with a release). */
+export const DOCKERFILE = 'Dockerfile';
+/** Where `dependency-changeset` writes; `changeset version` consumes it in the same run. */
+export const DEPENDENCY_CHANGESET = '.changeset/dependency-updates.md';
+
+const NPM_NAME_RE = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/;
+/** An exact or range specifier as written in a manifest: no spaces, quotes, backticks or markup. */
+const DEP_SPEC_RE = /^[0-9A-Za-z.+~^<>=*|-]{1,64}$/;
+const IMAGE_REF_RE = /^[a-z0-9][a-z0-9./:_-]{0,199}(?:@sha256:[0-9a-f]{64})?$/;
+
+function stringRecord(value: unknown): Record<string, string> {
+  if (value === undefined) return {};
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    fail('dependencies is not an object');
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (typeof v !== 'string') fail(`dependency ${k} has no string specifier`);
+    out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * The directories whose third-party `dependencies` the published package ships: the CLI and every workspace package it
+ * bundles. The CLI bundles its `workspace:` dependencies whether they are listed as dependencies or devDependencies
+ * (tsdown aliases them to source); a bundled package brings its own `workspace:` dependencies, transitively.
+ * `manifests` maps a workspace directory (`packages/core`) to its manifest.
+ */
+export function shippedDirs(manifests: ReadonlyMap<string, Manifest>): string[] {
+  const dirByName = new Map<string, string>();
+  for (const [dir, m] of manifests) if (typeof m.name === 'string') dirByName.set(m.name, dir);
+  const out: string[] = [];
+  const queue = [CLI_DIR];
+  while (queue.length > 0) {
+    const dir = queue.shift() as string;
+    if (out.includes(dir)) continue;
+    const m = manifests.get(dir);
+    if (m === undefined) fail(`no package.json in ${dir}`);
+    out.push(dir);
+    const deps = {
+      ...(dir === CLI_DIR ? stringRecord(m.devDependencies) : {}),
+      ...stringRecord(m.dependencies),
+    };
+    for (const [name, spec] of Object.entries(deps)) {
+      if (!spec.startsWith('workspace:')) continue;
+      const next = dirByName.get(name);
+      if (next === undefined) fail(`${dir} depends on ${name}, which is not in the workspace`);
+      queue.push(next);
+    }
+  }
+  return out;
+}
+
+/** A third-party dependency the package ships; `bundled` when it is inside the package rather than installed by npm. */
+export interface ShippedDependency {
+  spec: string;
+  bundled: boolean;
+}
+
+/**
+ * `name → spec` of the third-party dependencies of `dirs` (from {@link shippedDirs}). The CLI's own dependencies are
+ * installed by npm next to it; the others are bundled. A name pinned at different specs keeps them all, sorted.
+ */
+export function shippedDependencies(
+  manifests: ReadonlyMap<string, Manifest>,
+  dirs: readonly string[],
+): Map<string, ShippedDependency> {
+  const external = new Set(Object.keys(stringRecord(manifests.get(CLI_DIR)?.dependencies)));
+  const specs = new Map<string, Set<string>>();
+  for (const dir of dirs) {
+    for (const [name, spec] of Object.entries(stringRecord(manifests.get(dir)?.dependencies))) {
+      if (spec.startsWith('workspace:')) continue;
+      if (!NPM_NAME_RE.test(name))
+        fail(`${dir}/package.json: unexpected dependency name ${JSON.stringify(name)}`);
+      if (!DEP_SPEC_RE.test(spec))
+        fail(`${dir}/package.json: unexpected specifier ${JSON.stringify(spec)} of ${name}`);
+      const set = specs.get(name) ?? new Set<string>();
+      set.add(spec);
+      specs.set(name, set);
+    }
+  }
+  const out = new Map<string, ShippedDependency>();
+  for (const name of [...specs.keys()].sort()) {
+    out.set(name, {
+      spec: [...(specs.get(name) as Set<string>)].sort().join(', '),
+      bundled: !external.has(name),
+    });
+  }
+  return out;
+}
+
+/** The runtime base image of the Docker image (`ARG NODE_RUNTIME_IMAGE=…`), or `undefined` when there is none. */
+export function runtimeImage(dockerfile: string | undefined): string | undefined {
+  const m = /^ARG NODE_RUNTIME_IMAGE=(\S+)\s*$/m.exec(dockerfile ?? '');
+  if (m === null) return undefined;
+  if (!IMAGE_REF_RE.test(m[1] as string))
+    fail(`${DOCKERFILE}: unexpected NODE_RUNTIME_IMAGE ${JSON.stringify(m[1])}`);
+  return m[1];
+}
+
+/** One line of the release notes: a dependency added, removed or moved, or the runtime base image. */
+export interface DependencyChange {
+  name: string;
+  from: string | undefined;
+  to: string | undefined;
+  bundled: boolean;
+  image?: true;
+}
+
+/** What changed between the shipped dependencies (and runtime image) of the release tag and of the checkout. */
+export function dependencyChanges(
+  before: ReadonlyMap<string, ShippedDependency>,
+  after: ReadonlyMap<string, ShippedDependency>,
+  imageBefore?: string,
+  imageAfter?: string,
+): DependencyChange[] {
+  const out: DependencyChange[] = [];
+  for (const name of [...new Set([...before.keys(), ...after.keys()])].sort()) {
+    const from = before.get(name);
+    const to = after.get(name);
+    if (from?.spec === to?.spec) continue;
+    out.push({ name, from: from?.spec, to: to?.spec, bundled: (to ?? from)?.bundled ?? false });
+  }
+  if (imageBefore !== imageAfter && imageAfter !== undefined) {
+    out.push({
+      name: 'Docker runtime base image',
+      from: imageBefore,
+      to: imageAfter,
+      bundled: false,
+      image: true,
+    });
+  }
+  return out;
+}
+
+function imageLabel(ref: string): string {
+  const [name, digest] = ref.split('@sha256:');
+  return digest === undefined ? `\`${name}\`` : `\`${name}\` (\`sha256:${digest.slice(0, 12)}\`)`;
+}
+
+function changeLine(c: DependencyChange): string {
+  if (c.image === true) {
+    return c.from === undefined
+      ? `- Docker image: built on ${imageLabel(c.to as string)}`
+      : `- Docker image: built on ${imageLabel(c.to as string)}, was ${imageLabel(c.from)}`;
+  }
+  const where = c.bundled ? ' (bundled)' : '';
+  if (c.from === undefined) return `- \`${c.name}\` ${c.to}${where}: new`;
+  if (c.to === undefined) return `- \`${c.name}\`${where}: removed (was ${c.from})`;
+  return `- \`${c.name}\` ${c.from} → ${c.to}${where}`;
+}
+
+/** The changeset `dependency-changeset` writes: a `relic-bridge` patch listing every change since `version`. */
+export function dependencyChangesetText(
+  version: string,
+  changes: readonly DependencyChange[],
+): string | undefined {
+  if (changes.length === 0) return undefined;
+  if (!SEMVER_RE.test(version)) fail(`Not a SemVer version: ${version}`);
+  return [
+    '---',
+    `"${PACKAGE_NAME}": patch`,
+    '---',
+    '',
+    `Dependency updates since ${version}:`,
+    '',
+    ...changes.map(changeLine),
+    '',
+  ].join('\n');
+}
+
+/** A file of the repository at `ref` through the contents API, or `undefined` when it does not exist there. */
+export function readAtRef(
+  repo: string,
+  path: string,
+  ref: string,
+  fetchJson: (path: string) => unknown,
+): string | undefined {
+  const res = fetchJson(`repos/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`) as
+    | { type?: unknown; encoding?: unknown; content?: unknown }
+    | undefined;
+  if (res === undefined) return undefined;
+  if (res.type !== 'file' || res.encoding !== 'base64' || typeof res.content !== 'string') {
+    return fail(`unexpected contents API answer for ${path} at ${ref}`);
+  }
+  return Buffer.from(res.content, 'base64').toString('utf8');
+}
+
+/** The workspace manifests of the checkout, by directory (`apps/cli`, `packages/core`, …). */
+function workspaceManifests(root: string): Map<string, Manifest> {
+  const out = new Map<string, Manifest>();
+  for (const parent of ['apps', 'packages']) {
+    for (const d of readdirSync(`${root}/${parent}`)) {
+      const file = `${root}/${parent}/${d}/package.json`;
+      if (existsSync(file)) out.set(`${parent}/${d}`, JSON.parse(readFileSync(file, 'utf8')) as Manifest);
+    }
+  }
+  return out;
+}
+
+/**
+ * What the published package ships differently from the release tag `v<version>`: the same directories (those the
+ * checkout bundles), read at the tag through the contents API. Without the CLI manifest at the tag (no such tag) there
+ * is no baseline and nothing to report; another directory missing at the tag counts as empty.
+ */
+export function changesSinceRelease(
+  root: string,
+  repo: string,
+  version: string,
+  fetchJson: (path: string) => unknown,
+): DependencyChange[] {
+  const tag = `v${version}`;
+  const now = workspaceManifests(root);
+  const dirs = shippedDirs(now);
+  const then = new Map<string, Manifest>();
+  for (const dir of dirs) {
+    const text = readAtRef(repo, `${dir}/package.json`, tag, fetchJson);
+    if (text !== undefined) then.set(dir, JSON.parse(text) as Manifest);
+    else if (dir === CLI_DIR) return [];
+  }
+  const dockerfile = `${root}/${DOCKERFILE}`;
+  return dependencyChanges(
+    shippedDependencies(
+      then,
+      dirs.filter((d) => then.has(d)),
+    ),
+    shippedDependencies(now, dirs),
+    runtimeImage(readAtRef(repo, DOCKERFILE, tag, fetchJson)),
+    runtimeImage(existsSync(dockerfile) ? readFileSync(dockerfile, 'utf8') : undefined),
+  );
+}
+
+/** `plan` with no pending changeset: a released version whose shipped dependencies changed gets a version PR. */
+export function withDependencyChanges(mode: ReleaseMode, changes: number): ReleaseMode {
+  return mode === 'none' && changes > 0 ? 'version' : mode;
+}
+
 function fail(message: string): never {
   throw new Error(message);
 }
@@ -404,6 +654,16 @@ function main(argv: readonly string[]): number {
             tagCommit: resolveTagCommit(repo, tag, ghApi),
             headSha,
           });
+          if (mode === 'none') {
+            // P8-130: Renovate merges runtime dependency updates without a changeset.
+            const changes = changesSinceRelease(root, repo, version, ghApi);
+            mode = withDependencyChanges(mode, changes.length);
+            if (changes.length > 0) {
+              console.error(
+                `::notice::${changes.length} shipped dependency change(s) since ${tag}: ${changes.map((c) => c.name).join(', ')}; opening the version PR`,
+              );
+            }
+          }
         } catch (error) {
           console.error(`✗ release plan for ${tag}: ${(error as Error).message}`);
           return 1;
@@ -468,13 +728,33 @@ function main(argv: readonly string[]): number {
       }
       return 0;
     }
+    case 'dependency-changeset': {
+      const version = cliVersion(root);
+      let text: string | undefined;
+      try {
+        const repo = requireEnv('GITHUB_REPOSITORY', REPO_RE);
+        text = dependencyChangesetText(version, changesSinceRelease(root, repo, version, ghApi));
+      } catch (error) {
+        console.error(`✗ dependency-changeset: ${(error as Error).message}`);
+        return 1;
+      }
+      if (text === undefined) {
+        console.error(`no shipped dependency changed since v${version}`);
+        return 0;
+      }
+      writeFileSync(`${root}/${DEPENDENCY_CHANGESET}`, text);
+      console.error(`wrote ${DEPENDENCY_CHANGESET}`);
+      return 0;
+    }
     case 'check-changesets': {
       const { problems } = classifyChangesets(readChangesets(root), versionablePackages(root));
       for (const p of problems) console.error(`✗ .changeset/${p.file} ${p.message}`);
       return problems.length === 0 ? 0 : 1;
     }
     default:
-      console.error('usage: release.ts plan | notes <version> | sync-version [--check] | check-changesets');
+      console.error(
+        'usage: release.ts plan | notes <version> | sync-version [--check] | check-changesets | dependency-changeset',
+      );
       return 2;
   }
 }

@@ -2,7 +2,7 @@
 id: P8-130
 title: Release the runtime dependency updates Renovate merges without a changeset
 phase: 8
-status: in-progress
+status: review
 priority: medium
 depends_on: []
 adr: []
@@ -35,17 +35,18 @@ workflows (the required checks would never run on the new head), and Renovate st
 - Names, versions and image references are checked against strict patterns before they reach the changelog.
 
 ## Acceptance criteria
-- [ ] The shipped set is the CLI's own dependencies plus the bundled workspace packages' dependencies; dev tooling
+- [x] The shipped set is the CLI's own dependencies plus the bundled workspace packages' dependencies; dev tooling
   (tsdown, vitest, …), `site/`, `spikes/` and `apps/worker` are not in it (`release.test.ts`, on this repository).
-- [ ] Changed, added and removed dependencies and a changed runtime image are found; an unchanged tree finds none; a
-  tag without a file counts as empty (unit tests).
-- [ ] `decidePlan` is unchanged; `plan` moves from `none` to `version` only on a dependency change (unit test of the
+- [x] Changed, added and removed dependencies and a changed runtime image are found; an unchanged tree finds none;
+  without the CLI manifest at the tag (no such tag) there is no baseline and nothing is reported (unit tests; a dry run
+  against `v0.13.2` lists exactly the updates of #435).
+- [x] `decidePlan` is unchanged; `plan` moves from `none` to `version` only on a dependency change (unit test of the
   decision helper).
-- [ ] The changeset text names `relic-bridge` only (passes `check-changesets`) and refuses a name, version or image
+- [x] The changeset text names `relic-bridge` only (passes `check-changesets`) and refuses a name, version or image
   reference outside the strict patterns.
-- [ ] `release.yml`: the `version` job runs `release.ts dependency-changeset` with `GH_TOKEN` from `github.token`
+- [x] `release.yml`: the `version` job runs `release.ts dependency-changeset` with `GH_TOKEN` from `github.token`
   through `env:`, before the changesets action; no job gains a permission (workflow test).
-- [ ] `pnpm lint && pnpm typecheck && pnpm test` pass.
+- [x] `pnpm lint && pnpm typecheck && pnpm test` pass.
 
 ## Security notes
 T18: no new permission and no new job. `plan` and the `version` job already hold a token that reads the repository;
@@ -57,7 +58,7 @@ transitive dependency only (lock file maintenance) does not open a version PR.
 
 ## Docs to update
 - `docs/dev/releasing.md` (Changesets section), `.changeset/README.md`, `docs/THREAT_MODEL.md` (T18 row),
-  `scripts/release.ts` header.
+  `scripts/release.ts` header, `docs/RESEARCH.md` (Renovate on the Mend-hosted app).
 
 ## Out of scope
 - Transitive dependency changes in `pnpm-lock.yaml`. The build image (`NODE_BUILD_IMAGE`), which does not ship.

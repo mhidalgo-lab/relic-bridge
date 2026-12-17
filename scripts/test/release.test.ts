@@ -10,19 +10,29 @@ import {
   changesetPackages,
   changesetReport,
   classifyChangesets,
+  DEPENDENCY_CHANGESET,
+  type DependencyChange,
   decideMode,
   decidePlan,
+  dependencyChanges,
+  dependencyChangesetText,
   extractNotes,
+  type Manifest,
   PLUGIN_JSON,
   PLUGIN_MANIFESTS,
   pendingChangesets,
   pluginJsonVersion,
   type ReleaseState,
+  readAtRef,
   readVersionConst,
   releaseRef,
   resolveTagCommit,
+  runtimeImage,
   SEMVER_RE,
+  shippedDependencies,
+  shippedDirs,
   versionablePackages,
+  withDependencyChanges,
   writePluginJsonVersion,
   writeVersionConst,
 } from '../release.ts';
@@ -252,6 +262,181 @@ describe('resolveTagCommit', () => {
   });
 });
 
+describe('shipped dependency updates without a changeset (P8-130)', () => {
+  const ws = (entries: Record<string, Manifest>) => new Map(Object.entries(entries));
+  const manifests = ws({
+    'apps/cli': {
+      name: 'relic-bridge',
+      dependencies: { hono: '4.0.0', zod: '4.0.0' },
+      devDependencies: { '@relic-bridge/core': 'workspace:*', tsdown: '0.1.0' },
+    },
+    'packages/core': {
+      name: '@relic-bridge/core',
+      dependencies: { '@relic-bridge/auth': 'workspace:*', zod: '4.0.0' },
+      devDependencies: { vitest: '5.0.0' },
+    },
+    'packages/auth': { name: '@relic-bridge/auth', dependencies: { jose: '6.0.0' } },
+    'packages/unused': { name: '@relic-bridge/unused', dependencies: { lodash: '4.0.0' } },
+    'apps/worker': { name: '@relic-bridge/worker', dependencies: { '@relic-bridge/core': 'workspace:*' } },
+  });
+
+  it('ships the CLI and the workspace packages it bundles, transitively, and their dependencies only', () => {
+    const dirs = shippedDirs(manifests);
+    expect(dirs).toEqual(['apps/cli', 'packages/core', 'packages/auth']);
+    expect(Object.fromEntries(shippedDependencies(manifests, dirs))).toEqual({
+      hono: { spec: '4.0.0', bundled: false },
+      jose: { spec: '6.0.0', bundled: true },
+      zod: { spec: '4.0.0', bundled: false },
+    });
+  });
+
+  it('on this repository: no dev tooling, site, spikes or worker', () => {
+    const root = new URL('../../', import.meta.url);
+    const real = new Map<string, Manifest>();
+    for (const dir of [
+      'apps/cli',
+      'apps/worker',
+      'packages/core',
+      'packages/auth',
+      'packages/http-app',
+      'packages/storage',
+      'packages/storage-sqlite',
+      'packages/admin-ui',
+    ]) {
+      real.set(dir, JSON.parse(readFileSync(new URL(`${dir}/package.json`, root), 'utf8')) as Manifest);
+    }
+    const dirs = shippedDirs(real);
+    expect(dirs).not.toContain('apps/worker');
+    expect(dirs).toEqual(
+      expect.arrayContaining(['apps/cli', 'packages/core', 'packages/http-app', 'packages/auth']),
+    );
+    const deps = shippedDependencies(real, dirs);
+    for (const tool of ['tsdown', 'vitest', 'fast-check', '@modelcontextprotocol/client', 'wrangler']) {
+      expect(deps.has(tool), tool).toBe(false);
+    }
+    expect(deps.get('jose')?.bundled).toBe(true);
+    expect(deps.get('@modelcontextprotocol/server')?.bundled).toBe(false);
+  });
+
+  it('refuses a workspace dependency outside the workspace and odd names or specifiers', () => {
+    expect(() =>
+      shippedDirs(ws({ 'apps/cli': { name: 'relic-bridge', dependencies: { '@x/y': 'workspace:*' } } })),
+    ).toThrow(/not in the workspace/);
+    const bad = (dependencies: Record<string, string>) => {
+      const m = ws({ 'apps/cli': { name: 'relic-bridge', dependencies } });
+      return () => shippedDependencies(m, ['apps/cli']);
+    };
+    expect(bad({ 'Evil`name': '1.0.0' })).toThrow(/dependency name/);
+    expect(bad({ ok: '1.0.0 [x](https://e.test)' })).toThrow(/specifier/);
+    expect(bad({ ok: 'github:a/b#c' })).toThrow(/specifier/);
+  });
+
+  it('finds changed, added and removed dependencies and a new runtime image; nothing when unchanged', () => {
+    const before = new Map([
+      ['a', { spec: '1.0.0', bundled: true }],
+      ['b', { spec: '2.0.0', bundled: false }],
+      ['gone', { spec: '3.0.0', bundled: true }],
+    ]);
+    const after = new Map([
+      ['a', { spec: '1.1.0', bundled: true }],
+      ['b', { spec: '2.0.0', bundled: false }],
+      ['new', { spec: '0.1.0', bundled: false }],
+    ]);
+    expect(
+      dependencyChanges(before, before, `img@sha256:${'a'.repeat(64)}`, `img@sha256:${'a'.repeat(64)}`),
+    ).toEqual([]);
+    const changes = dependencyChanges(
+      before,
+      after,
+      `img@sha256:${'a'.repeat(64)}`,
+      `img@sha256:${'b'.repeat(64)}`,
+    );
+    expect(changes.map((c) => [c.name, c.from, c.to])).toEqual([
+      ['a', '1.0.0', '1.1.0'],
+      ['gone', '3.0.0', undefined],
+      ['new', undefined, '0.1.0'],
+      ['Docker runtime base image', `img@sha256:${'a'.repeat(64)}`, `img@sha256:${'b'.repeat(64)}`],
+    ]);
+  });
+
+  it('reads the runtime image pin of the Dockerfile and refuses an odd one', () => {
+    const digest = 'c'.repeat(64);
+    expect(
+      runtimeImage(
+        `ARG NODE_BUILD_IMAGE=node:26\nARG NODE_RUNTIME_IMAGE=gcr.io/d/n:nonroot@sha256:${digest}\n`,
+      ),
+    ).toBe(`gcr.io/d/n:nonroot@sha256:${digest}`);
+    expect(runtimeImage(undefined)).toBeUndefined();
+    expect(runtimeImage('FROM scratch\n')).toBeUndefined();
+    expect(() => runtimeImage('ARG NODE_RUNTIME_IMAGE=Evil`$(x)\n')).toThrow(/NODE_RUNTIME_IMAGE/);
+    const repoDockerfile = readFileSync(new URL('../../Dockerfile', import.meta.url), 'utf8');
+    expect(runtimeImage(repoDockerfile)).toMatch(/^gcr\.io\/distroless\/.+@sha256:[0-9a-f]{64}$/);
+  });
+
+  it('writes a relic-bridge patch changeset that check-changesets accepts, or nothing', () => {
+    const changes: DependencyChange[] = [
+      { name: 'jose', from: '6.2.19', to: '6.3.1', bundled: true },
+      { name: 'hono', from: '4.13.23', to: '4.13.26', bundled: false },
+      { name: 'new', from: undefined, to: '1.0.0', bundled: false },
+      { name: 'old', from: '1.0.0', to: undefined, bundled: true },
+      {
+        name: 'Docker runtime base image',
+        from: `g/n:nonroot@sha256:${'1'.repeat(64)}`,
+        to: `g/n:nonroot@sha256:${'2'.repeat(64)}`,
+        bundled: false,
+        image: true,
+      },
+    ];
+    expect(dependencyChangesetText('0.13.2', [])).toBeUndefined();
+    const text = dependencyChangesetText('0.13.2', changes) as string;
+    expect(text).toBe(
+      [
+        '---',
+        '"relic-bridge": patch',
+        '---',
+        '',
+        'Dependency updates since 0.13.2:',
+        '',
+        '- `jose` 6.2.19 → 6.3.1 (bundled)',
+        '- `hono` 4.13.23 → 4.13.26',
+        '- `new` 1.0.0: new',
+        '- `old` (bundled): removed (was 1.0.0)',
+        '- Docker image: built on `g/n:nonroot` (`sha256:222222222222`), was `g/n:nonroot` (`sha256:111111111111`)',
+        '',
+      ].join('\n'),
+    );
+    const { consumable, problems } = classifyChangesets(
+      [{ file: 'dependency-updates.md', text }],
+      new Set(['relic-bridge']),
+    );
+    expect(problems).toEqual([]);
+    expect(consumable).toHaveLength(1);
+    expect(DEPENDENCY_CHANGESET).toBe('.changeset/dependency-updates.md');
+    expect(() => dependencyChangesetText('1.0', changes)).toThrow(/SemVer/);
+  });
+
+  it('reads a file at the release tag through the contents API, undefined when missing', () => {
+    const seen: string[] = [];
+    const fetchJson = (path: string) => {
+      seen.push(path);
+      return path.includes('missing')
+        ? undefined
+        : { type: 'file', encoding: 'base64', content: Buffer.from('{"name":"x"}').toString('base64') };
+    };
+    expect(readAtRef('o/r', 'apps/cli/package.json', 'v1.2.3', fetchJson)).toBe('{"name":"x"}');
+    expect(readAtRef('o/r', 'missing/package.json', 'v1.2.3', fetchJson)).toBeUndefined();
+    expect(seen[0]).toBe('repos/o/r/contents/apps/cli/package.json?ref=v1.2.3');
+    expect(() => readAtRef('o/r', 'a', 'v1', () => ({ type: 'dir' }))).toThrow(/unexpected contents/);
+  });
+
+  it('opens the version PR only when the plan would do nothing and a shipped dependency changed', () => {
+    expect(withDependencyChanges('none', 2)).toBe('version');
+    expect(withDependencyChanges('none', 0)).toBe('none');
+    for (const mode of ['version', 'publish', 'release'] as const)
+      expect(withDependencyChanges(mode, 3)).toBe(mode);
+  });
+});
+
 interface Step {
   id?: string;
   env?: Record<string, string>;
@@ -308,6 +493,19 @@ describe('.github/workflows/release.yml (THREAT_MODEL T18, P1-16)', () => {
     expect(installing.length).toBeGreaterThan(0);
     for (const [, job] of installing) expect(job.permissions?.['id-token']).toBeUndefined();
     expect(workflow.jobs.build?.permissions).toEqual({ contents: 'read' });
+  });
+
+  it('the version job writes the dependency changeset before versioning, with the job token through env (P8-130)', () => {
+    const steps = workflow.jobs['version']?.steps ?? [];
+    const dep = steps.findIndex(
+      (s) => (s.run ?? '').trim() === 'node scripts/release.ts dependency-changeset',
+    );
+    const action = steps.findIndex((s) => (s.uses ?? '').startsWith('changesets/action/version@'));
+    expect(dep).toBeGreaterThan(steps.findIndex((s) => /pnpm install/.test(s.run ?? '')));
+    expect(dep).toBeLessThan(action);
+    expect(steps[dep]?.env).toEqual({ GH_TOKEN: '${{ github.token }}' });
+    expect(workflow.jobs['version']?.permissions).toEqual({ contents: 'write', 'pull-requests': 'write' });
+    expect(workflow.jobs['plan']?.permissions).toEqual({ contents: 'read' });
   });
 
   it('a release cannot leave main without the DB fixture of its minor (P8-84)', () => {

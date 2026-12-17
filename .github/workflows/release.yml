@@ -1,6 +1,7 @@
 # Release (P1-15, P1-16). Actions are pinned by commit SHA; Renovate keeps them updated.
 #
-# Flow: a changeset on `main` → the `version` job opens/updates the "Version Packages" PR. Merging it leaves no
+# Flow: a changeset on `main`, or a released version whose shipped dependencies or Docker runtime image changed since
+# its tag (P8-130: Renovate PRs carry no changeset) → the `version` job opens/updates the "Version Packages" PR. Merging it leaves no
 # changesets and a version npm doesn't have (`plan` mode `publish`) → the `build` job installs, checks, builds and
 # packs `relic-bridge` and uploads the tarball, SBOM and SHA256SUMS → the `publish` job verifies them, attests,
 # stages the tarball on npm with trusted publishing (OIDC, no npm token; a maintainer approves it with 2FA on
@@ -59,7 +60,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - id: plan
-        name: Pending changesets, unpublished version or missing GitHub Release?
+        name: Pending changesets or shipped dependency updates, unpublished version or missing GitHub Release?
         # Explicit bash enables pipefail, so a failing plan fails the step instead of passing with empty outputs.
         # No dependencies are installed: release.ts only uses Node built-ins, npm and gh (read-only token).
         shell: bash
@@ -92,6 +93,13 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
+      # P8-130: Renovate merges runtime dependency updates without a changeset; list the ones the package ships (and
+      # the Docker runtime image) since the last release in a changeset that `pnpm version-packages` consumes below.
+      # Reads files at the release tag through the contents API with the job token; writes nothing when none changed.
+      - name: Changeset for shipped dependency updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release.ts dependency-changeset
       # Commits through the GitHub API (signed by GitHub), so no git credentials are persisted in the checkout.
       - uses: changesets/action/version@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:

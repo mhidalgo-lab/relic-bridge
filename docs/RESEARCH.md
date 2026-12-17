@@ -1560,3 +1560,14 @@ Source: <https://agent-plugins.org/specification>, schemas
   are client-managed and v1 has no field to declare them.
 - Symlinks may resolve inside the plugin root; anything resolving outside it is rejected. No validator CLI is named.
 
+
+## Renovate on the Mend-hosted app and changesets (P8-130, from documentation 2026-12-17)
+
+- `postUpgradeTasks` (commands Renovate runs before committing, e.g. to write a changeset) run only when the command
+  matches the global-only `allowedCommands`. The Mend-hosted app does not allow arbitrary commands; paying Mend plans can
+  set `RENOVATE_ALLOWED_COMMANDS` per repository or organization. On this repository's plan Renovate cannot add a
+  changeset to its pull requests. Sources: https://docs.renovatebot.com/configuration-options/#postupgradetasks,
+  https://docs.renovatebot.com/mend-hosted/faq/
+- A workflow cannot add the changeset either: a push with `GITHUB_TOKEN` starts no workflows, so the required checks
+  never run on the new head, and Renovate stops rebasing a branch that someone else changed. The release workflow
+  detects the shipped dependency changes instead (`docs/dev/releasing.md`, P8-130).

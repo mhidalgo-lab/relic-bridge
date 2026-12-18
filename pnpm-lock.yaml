@@ -237,13 +237,13 @@ importers:
     dependencies:
       '@hono/node-server':
         specifier: 2.1.13
-        version: 2.1.13(hono@4.13.26)
+        version: 2.1.13(hono@4.13.27)
       '@modelcontextprotocol/server':
         specifier: 2.5.0
         version: 2.5.0
       hono:
-        specifier: 4.13.26
-        version: 4.13.26
+        specifier: 4.13.27
+        version: 4.13.27
       yaml:
         specifier: 2.9.1
         version: 2.9.1
@@ -297,8 +297,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/storage
       hono:
-        specifier: 4.13.26
-        version: 4.13.26
+        specifier: 4.13.27
+        version: 4.13.27
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 1.11.3
@@ -322,8 +322,8 @@ importers:
   packages/admin-ui:
     dependencies:
       hono:
-        specifier: 4.13.26
-        version: 4.13.26
+        specifier: 4.13.27
+        version: 4.13.27
     devDependencies:
       '@types/jsdom':
         specifier: 30.0.0
@@ -383,7 +383,7 @@ importers:
         version: 1.4.2
       '@hono/zod-openapi':
         specifier: 1.6.4
-        version: 1.6.4(hono@4.13.26)(zod@4.6.7)
+        version: 1.6.4(hono@4.13.27)(zod@4.6.7)
       '@modelcontextprotocol/server':
         specifier: 2.5.0
         version: 2.5.0
@@ -400,8 +400,8 @@ importers:
         specifier: workspace:*
         version: link:../storage
       hono:
-        specifier: 4.13.26
-        version: 4.13.26
+        specifier: 4.13.27
+        version: 4.13.27
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -2760,8 +2760,8 @@ packages:
   hastscript@9.0.3:
     resolution: {integrity: sha512-1ALZXSmCGmW3h8AMz4R4+QKSKFi7sNgXLVwmwB8FYVtl1CwQ3WDkSAEY/d5tp1g/vbQgq2s1WlHgfO3jbw1TsA==}
 
-  hono@4.13.26:
-    resolution: {integrity: sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ==}
+  hono@4.13.27:
+    resolution: {integrity: sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ==}
     engines: {node: '>=16.9.0'}
 
   hookable@6.1.2:
@@ -4654,21 +4654,21 @@ snapshots:
     dependencies:
       '@expressive-code/core': 0.44.4
 
-  '@hono/node-server@2.1.13(hono@4.13.26)':
+  '@hono/node-server@2.1.13(hono@4.13.27)':
     dependencies:
-      hono: 4.13.26
+      hono: 4.13.27
 
-  '@hono/zod-openapi@1.6.4(hono@4.13.26)(zod@4.6.7)':
+  '@hono/zod-openapi@1.6.4(hono@4.13.27)(zod@4.6.7)':
     dependencies:
       '@asteasolutions/zod-to-openapi': 9.1.0(zod@4.6.7)
-      '@hono/zod-validator': 0.9.1(hono@4.13.26)(zod@4.6.7)
-      hono: 4.13.26
+      '@hono/zod-validator': 0.9.1(hono@4.13.27)(zod@4.6.7)
+      hono: 4.13.27
       openapi3-ts: 4.6.2
       zod: 4.6.7
 
-  '@hono/zod-validator@0.9.1(hono@4.13.26)(zod@4.6.7)':
+  '@hono/zod-validator@0.9.1(hono@4.13.27)(zod@4.6.7)':
     dependencies:
-      hono: 4.13.26
+      hono: 4.13.27
       zod: 4.6.7
 
   '@img/colour@1.1.0': {}
@@ -5911,7 +5911,7 @@ snapshots:
       property-information: 7.2.0
       space-separated-tokens: 2.0.2
 
-  hono@4.13.26: {}
+  hono@4.13.27: {}
 
   hookable@6.1.2: {}
 

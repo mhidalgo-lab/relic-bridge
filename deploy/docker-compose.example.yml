@@ -10,7 +10,7 @@
 services:
   relic-bridge:
     # Pin the digest of the release you verified (cosign verify, see the self-hosting guide): ...:0.7.0@sha256:...
-    image: ghcr.io/mhidalgo-lab/relic-bridge:0.13.2@sha256:12f48eab8e9c2885892731de87c34cae4bcba37faf9bf3c6cca817b765ce8454
+    image: ghcr.io/mhidalgo-lab/relic-bridge:0.13.3@sha256:7f15071a0b43fde58178e98af67c0b782e539a21db33ec5856d5c50940524aef
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]

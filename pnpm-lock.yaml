@@ -236,8 +236,8 @@ importers:
   apps/cli:
     dependencies:
       '@hono/node-server':
-        specifier: 2.1.11
-        version: 2.1.11(hono@4.13.26)
+        specifier: 2.1.13
+        version: 2.1.13(hono@4.13.26)
       '@modelcontextprotocol/server':
         specifier: 2.5.0
         version: 2.5.0
@@ -1353,8 +1353,8 @@ packages:
   '@expressive-code/plugin-text-markers@0.44.4':
     resolution: {integrity: sha512-cfjqsNh4oYikxFeylXKhZ0BxvrwIIztu+g5JFFObYMO3YTmHwv66DrHCh91wTgTGz0q4+Tj/iTIYkngqCpX0Cg==}
 
-  '@hono/node-server@2.1.11':
-    resolution: {integrity: sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog==}
+  '@hono/node-server@2.1.13':
+    resolution: {integrity: sha512-/GunSCimhJKMmv3jREzs5qk1DlWxjETtyxlqsQBSEsG7LUUeVpD2VEwrDsCqU4jdedRodnhJpOHW/64iugnQiw==}
     engines: {node: '>=20'}
     peerDependencies:
       hono: ^4 || ^5.0.0-0
@@ -4654,7 +4654,7 @@ snapshots:
     dependencies:
       '@expressive-code/core': 0.44.4
 
-  '@hono/node-server@2.1.11(hono@4.13.26)':
+  '@hono/node-server@2.1.13(hono@4.13.26)':
     dependencies:
       hono: 4.13.26
 

@@ -23,7 +23,7 @@
     "runtime": "web"
   },
   "dependencies": {
-    "@cloudflare/workers-oauth-provider": "1.4.2",
+    "@cloudflare/workers-oauth-provider": "1.5.0",
     "@hono/zod-openapi": "1.6.4",
     "@modelcontextprotocol/server": "2.5.0",
     "@relic-bridge/admin-ui": "workspace:*",

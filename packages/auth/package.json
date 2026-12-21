@@ -23,7 +23,7 @@
     "runtime": "web"
   },
   "devDependencies": {
-    "fast-check": "4.11.0",
+    "fast-check": "4.11.1",
     "tsdown": "0.23.10"
   },
   "dependencies": {

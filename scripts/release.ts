@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Release helpers (P1-15), used by .github/workflows/release.yml and `pnpm version-packages`.
+// Version helpers (P1-15), used by `pnpm version-packages` and `pnpm lint`. Everything else about a release is in the
+// shared workflow, mhidalgo-lab/bridge-release (P8-131, docs/dev/releasing.md).
 //
-//   node scripts/release.ts plan                 → prints `mode=version|publish|release|none`, `version=<semver>` and
-//                                                  `npm-tag=<dist-tag>` lines (needs GITHUB_REF, and GITHUB_REPOSITORY,
-//                                                  GITHUB_SHA and a GH_TOKEN that can read the repository when there
-//                                                  are no pending changesets)
-//   node scripts/release.ts notes <version>      → prints the CHANGELOG section of <version>
 //   node scripts/release.ts sync-version [--check] → writes (or checks) VERSION in packages/core/src/version.ts and
 //                                                  the versions in the MCP Registry metadata (server.json, P7-14)
 //                                                  and the Claude Code plugin manifest (P8-120) and the
@@ -14,7 +10,6 @@
 //                                                  packages changesets can version (not private, not ignored)
 //
 // Only the `relic-bridge` CLI package (apps/cli) is ever published.
-import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -32,29 +27,6 @@ export const PLUGIN_MANIFESTS = [PLUGIN_JSON, AGENT_PLUGIN_JSON] as const;
 
 /** Strict SemVer (no build metadata), so the value is safe to put into workflow outputs and tag names. */
 export const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
-
-/**
- * - `version`: changesets pending → open/update the version PR.
- * - `publish`: the version is not on npm → build, publish and create the GitHub Release.
- * - `release`: the version is on npm but there is no GitHub Release (an earlier run failed after `npm publish`) →
- *   rebuild, check the tarball is byte-identical to the published one, and create only the GitHub Release.
- * - `none`: nothing to do.
- */
-export type ReleaseMode = 'version' | 'publish' | 'release' | 'none';
-
-/** What `plan` knows about the current version. `tagCommit` is the commit `v<version>` points at, if the tag exists. */
-export interface ReleaseState {
-  pending: number;
-  published: boolean;
-  released: boolean;
-  tagCommit: string | undefined;
-  headSha: string;
-}
-
-/** Full 40-hex commit SHA (what GITHUB_SHA and the git refs API return). */
-export const COMMIT_SHA_RE = /^[0-9a-f]{40}$/;
-/** `owner/name`, as in GITHUB_REPOSITORY. */
-export const REPO_RE = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
 
 /** Changeset files waiting to be versioned (everything in `.changeset/` except its README and config). */
 export function pendingChangesets(files: readonly string[]): string[] {
@@ -140,99 +112,11 @@ export function versionablePackages(root: string): Set<string> {
   return out;
 }
 
-/**
- * What `plan` says about pending changesets (P8-84, #252): a changeset `changeset version` never consumes would keep the
- * plan in `version` mode forever and silently skip every publish. Each one is a warning; when none of the pending
- * changesets can be consumed, it is an error (the version PR would change nothing and nothing would ever publish).
- */
-export function changesetReport(
-  changesets: readonly { file: string; text: string }[],
-  versionable: ReadonlySet<string>,
-): { warnings: string[]; error?: string } {
-  const { consumable, problems } = classifyChangesets(changesets, versionable);
-  const warnings = problems.map((p) => `.changeset/${p.file} ${p.message}`);
-  if (changesets.length > 0 && consumable.length === 0) {
-    return {
-      warnings,
-      error:
-        `${changesets.length} pending changeset(s) and none can be consumed by \`changeset version\`; ` +
-        'fix or delete them, otherwise nothing is ever published',
-    };
-  }
-  return { warnings };
-}
-
 function readChangesets(root: string): { file: string; text: string }[] {
   return pendingChangesets(readdirSync(`${root}/.changeset`)).map((file) => ({
     file,
     text: readFileSync(`${root}/.changeset/${file}`, 'utf8'),
   }));
-}
-
-/** What a release from a branch may do (P8-68). */
-export interface ReleaseRef {
-  /** `true` on a `release/x.y` backport branch. */
-  backport: boolean;
-  /** npm dist-tag for `npm stage publish --tag`: `latest` from `main`, `release-x.y` from a backport branch. */
-  npmTag: string;
-}
-
-/** `release-1.2`: the npm dist-tag of backports from `release/1.2`. Never a SemVer range, so npm accepts it. */
-export const BACKPORT_TAG_RE = /^release-\d+\.\d+$/;
-
-/**
- * The branches a release may run from: `main`, or `release/x.y` for a patch of the `x.y` minor (P8-68). Anything else
- * (another branch, a tag, `release/x.y` carrying another minor's version) throws. A backport never takes the npm
- * `latest` dist-tag: `npm stage publish` would otherwise move `latest` back to the older line on approval.
- */
-export function releaseRef(ref: string, version: string): ReleaseRef {
-  if (!SEMVER_RE.test(version)) throw new Error(`Not a SemVer version: ${version}`);
-  if (ref === 'refs/heads/main') return { backport: false, npmTag: 'latest' };
-  const m = /^refs\/heads\/release\/(\d+)\.(\d+)$/.exec(ref);
-  if (m === null) throw new Error(`releases run from main or release/<major>.<minor> only, not ${ref}`);
-  const [major, minor] = version.split('.');
-  if (major !== m[1] || minor !== m[2]) {
-    throw new Error(`release/${m[1]}.${m[2]} can only release ${m[1]}.${m[2]}.x, not ${version}`);
-  }
-  return { backport: true, npmTag: `release-${m[1]}.${m[2]}` };
-}
-
-/** Pending changesets → open the version PR; otherwise publish only a version npm doesn't have yet. */
-export function decideMode(pending: number, alreadyPublished: boolean): ReleaseMode {
-  if (pending > 0) return 'version';
-  return alreadyPublished ? 'none' : 'publish';
-}
-
-/**
- * The release mode, including the idempotent `release` mode for reruns. Throws when releasing would be unsafe:
- * the tag `v<version>` already exists on a commit other than the one being built, or a GitHub Release exists for a
- * version npm doesn't have (out-of-order state that needs a human).
- */
-export function decidePlan(state: ReleaseState): ReleaseMode {
-  if (state.pending > 0) return 'version';
-  if (state.published && state.released) return 'none';
-  if (!state.published && state.released) {
-    throw new Error(
-      'A GitHub Release exists for a version that is not on npm; fix it by hand before releasing',
-    );
-  }
-  if (state.tagCommit !== undefined && state.tagCommit !== state.headSha) {
-    throw new Error(
-      `Tag already exists on commit ${state.tagCommit}, not on ${state.headSha}; refusing to release from another commit`,
-    );
-  }
-  return state.published ? 'release' : 'publish';
-}
-
-/** The body of the `## <version>` section of a Changesets CHANGELOG, without the heading. */
-export function extractNotes(changelog: string, version: string): string | undefined {
-  const lines = changelog.split('\n');
-  const start = lines.findIndex((l) => l.trim() === `## ${version}`);
-  if (start === -1) return undefined;
-  const rest = lines.slice(start + 1);
-  const end = rest.findIndex((l) => /^## /.test(l));
-  const body = (end === -1 ? rest : rest.slice(0, end)).join('\n').trim();
-  return body === '' ? undefined : body;
 }
 
 const VERSION_CONST_RE = /export const VERSION = '([^']*)';/;
@@ -304,127 +188,10 @@ export function cliVersion(root: string): string {
   return pkg.version;
 }
 
-/** Whether `name@version` exists on the npm registry. Any error other than "not found" is fatal. */
-function isPublished(name: string, version: string): boolean {
-  try {
-    const out = execFileSync('npm', ['view', `${name}@${version}`, 'version', '--json'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    return out.trim() !== '';
-  } catch (error) {
-    const stderr = String((error as { stderr?: unknown }).stderr ?? '');
-    const stdout = String((error as { stdout?: unknown }).stdout ?? '');
-    if (/E404|404 Not Found/.test(stderr + stdout)) return false;
-    throw error;
-  }
-}
-
-/** `gh api <path>` as JSON, or `undefined` on HTTP 404. Any other error is fatal. */
-function ghApi(path: string): unknown {
-  try {
-    const out = execFileSync('gh', ['api', '-H', 'Accept: application/vnd.github+json', path], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    return JSON.parse(out) as unknown;
-  } catch (error) {
-    const stderr = String((error as { stderr?: unknown }).stderr ?? '');
-    if (/HTTP 404/.test(stderr)) return undefined;
-    throw error;
-  }
-}
-
-interface GitObject {
-  object?: { sha?: unknown; type?: unknown };
-}
-
-/**
- * The commit a tag points at, following annotated tags. `fetchJson` is `ghApi` (injected for tests).
- * Returns `undefined` when the tag does not exist.
- */
-export function resolveTagCommit(
-  repo: string,
-  tag: string,
-  fetchJson: (path: string) => unknown,
-): string | undefined {
-  let ref = fetchJson(`repos/${repo}/git/ref/tags/${tag}`) as GitObject | undefined;
-  for (let depth = 0; depth < 5; depth++) {
-    if (ref === undefined) return depth === 0 ? undefined : fail(`dangling annotated tag ${tag}`);
-    const { sha, type } = ref.object ?? {};
-    if (typeof sha !== 'string' || !COMMIT_SHA_RE.test(sha)) return fail(`unexpected ref data for ${tag}`);
-    if (type === 'commit') return sha;
-    if (type !== 'tag') return fail(`tag ${tag} points at a ${String(type)}, not a commit`);
-    ref = fetchJson(`repos/${repo}/git/tags/${sha}`) as GitObject | undefined;
-  }
-  return fail(`tag ${tag} is nested too deeply`);
-}
-
-function fail(message: string): never {
-  throw new Error(message);
-}
-
-function requireEnv(name: string, re: RegExp): string {
-  const value = process.env[name];
-  if (value === undefined || !re.test(value)) throw new Error(`${name} is missing or malformed`);
-  return value;
-}
-
 function main(argv: readonly string[]): number {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const [command, arg] = argv;
   switch (command) {
-    case 'plan': {
-      const version = cliVersion(root);
-      let ref: ReleaseRef;
-      try {
-        ref = releaseRef(process.env['GITHUB_REF'] ?? '', version);
-      } catch (error) {
-        console.error(`✗ release plan: ${(error as Error).message}`);
-        return 1;
-      }
-      const changesets = readChangesets(root);
-      const pending = changesets.length;
-      const report = changesetReport(changesets, versionablePackages(root));
-      for (const w of report.warnings) console.error(`::warning::${w}`);
-      if (report.error !== undefined) {
-        console.error(`✗ release plan: ${report.error}`);
-        return 1;
-      }
-      let mode: ReleaseMode = 'version';
-      if (pending === 0) {
-        const tag = `v${version}`;
-        try {
-          const repo = requireEnv('GITHUB_REPOSITORY', REPO_RE);
-          const headSha = requireEnv('GITHUB_SHA', COMMIT_SHA_RE);
-          mode = decidePlan({
-            pending,
-            published: isPublished(PACKAGE_NAME, version),
-            released: ghApi(`repos/${repo}/releases/tags/${tag}`) !== undefined,
-            tagCommit: resolveTagCommit(repo, tag, ghApi),
-            headSha,
-          });
-        } catch (error) {
-          console.error(`✗ release plan for ${tag}: ${(error as Error).message}`);
-          return 1;
-        }
-      }
-      process.stdout.write(`mode=${mode}\nversion=${version}\nnpm-tag=${ref.npmTag}\n`);
-      return 0;
-    }
-    case 'notes': {
-      if (arg === undefined || !SEMVER_RE.test(arg)) {
-        console.error('usage: release.ts notes <version>');
-        return 2;
-      }
-      const notes = extractNotes(readFileSync(`${root}/${CLI_DIR}/CHANGELOG.md`, 'utf8'), arg);
-      if (notes === undefined) {
-        console.error(`✗ ${CLI_DIR}/CHANGELOG.md has no "## ${arg}" section`);
-        return 1;
-      }
-      process.stdout.write(`${notes}\n`);
-      return 0;
-    }
     case 'sync-version': {
       const version = cliVersion(root);
       const file = `${root}/${VERSION_FILE}`;
@@ -474,7 +241,7 @@ function main(argv: readonly string[]): number {
       return problems.length === 0 ? 0 : 1;
     }
     default:
-      console.error('usage: release.ts plan | notes <version> | sync-version [--check] | check-changesets');
+      console.error('usage: release.ts sync-version [--check] | check-changesets');
       return 2;
   }
 }

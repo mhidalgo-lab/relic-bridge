@@ -12,8 +12,9 @@
 //                                             part of `pnpm version-packages` (P8-84): when the version PR moves the CLI
 //                                             to a new minor `X.Y.0`, writes `vX.Y.json` from this build's migrations
 //                                             (the release commit is the version PR's merge, so they are what ships)
-//   node scripts/gen-db-fixtures.ts --check-release <version>
-//                                             release.yml `build` job: the fixture of <version>'s minor exists and
+//   node scripts/gen-db-fixtures.ts --check-release [version]
+//                                             part of `pnpm release:check`: the fixture of the version's minor (the CLI
+//                                             package's version by default) exists and
 //                                             records exactly this build's migrations, so publishing cannot leave
 //                                             `main` failing `--check` (and a patch cannot add a migration)
 //
@@ -506,7 +507,7 @@ export async function main(args: readonly string[]): Promise<number> {
     return 0;
   }
   if (args[0] === '--check-release') {
-    const version = args[1] ?? '';
+    const version = args[1] ?? readCliVersion();
     const minor = /^(\d+)\.(\d+)\./.exec(version);
     const fixture = minor
       ? readFixtures().find((f) => f.minor === `${Number(minor[1])}.${Number(minor[2])}`)

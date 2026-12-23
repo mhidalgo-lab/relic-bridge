@@ -48,7 +48,7 @@ There is no `remotes` entry: every self-hosted deployment has its own URL.
 
 Each release lists its version automatically: the release workflow's `registry` job publishes `server.json` with
 `mcp-publisher login github-oidc` (GitHub Actions OIDC, no token) once the version is live on npm, and a rerun finds the
-version already listed and publishes nothing ([releasing](../dev/releasing.md#mcp-registry-listing-p8-125)). Check the
+version already listed and publishes nothing ([releasing](../dev/releasing.md#flow)). Check the
 listing: `curl "https://registry.modelcontextprotocol.io/v0/servers?search=relic-bridge"`.
 
 ### Manual fallback

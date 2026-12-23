@@ -9,8 +9,14 @@ Every [GitHub Release](https://github.com/mhidalgo-lab/relic-bridge/releases) of
 | `SHA256SUMS` | Checksums of the files above. |
 | `relic-bridge-<v>.intoto.jsonl` | Sigstore bundle of the build provenance attestation covering the three files above (releases after 0.9.0). |
 
-The attestation is created by the release workflow (`.github/workflows/release.yml`) with GitHub OIDC and Sigstore.
-It states which repository, workflow and commit built the files.
+The attestation is created with GitHub OIDC and Sigstore. It states which repository, workflow and commit built the
+files.
+
+**Who signs.** Releases after 0.13.3 are signed by the release workflow the bridge servers share, in
+`mhidalgo-lab/bridge-release`. Add `--signer-repo mhidalgo-lab/bridge-release` to every `gh attestation verify` below:
+without it `gh` expects relic-bridge's own repository to have signed, and fails. `-R` stays: it checks that the files
+were built for relic-bridge. Releases up to 0.13.3 were signed here and verify exactly as written. Newer releases also
+carry `server.json`, covered by the checksums and the attestation.
 
 ```bash
 V=0.9.0   # the release you downloaded

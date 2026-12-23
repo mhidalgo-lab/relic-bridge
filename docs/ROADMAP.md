@@ -398,4 +398,5 @@ Generated from task front matter (`pnpm tasks index`). Status lives in each task
 | P8-127 | [README badges for the M8ven and mcprush directory listings](tasks/phase-8-hardening-launch/P8-127-directory-badges.md) | low | — | review |
 | P8-128 | [Worker boot survives a waiter whose shared boot belongs to an ended request](tasks/phase-8-hardening-launch/P8-128-boot-cross-request-promise.md) | high | — | done |
 | P8-129 | [Client metadata documents survive transient fetch failures for clients in use](tasks/phase-8-hardening-launch/P8-129-cimd-stale-if-error.md) | high | — | done |
+| P8-131 | [Release through the workflow the bridge servers share](tasks/phase-8-hardening-launch/P8-131-shared-release.md) | medium | — | review |
 <!-- tasks:end -->

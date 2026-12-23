@@ -269,26 +269,32 @@ on, an https `RB_PUBLIC_URL` alone already turns HSTS on). Caddy starts only onc
 check passes (`depends_on: condition: service_healthy`).
 
 **Maintainers:** the release path relies on repository settings (a `release` environment with required reviewers and a
-`main`-only deployment rule, and more). They are listed in [`docs/dev/releasing.md`](../dev/releasing.md).
+deployment branch rule, and more). They are listed in [`docs/dev/releasing.md`](../dev/releasing.md).
 
 **Verify before you run it.** This needs **cosign v3 or later**: v2 reports "no signatures found" for the v3 bundle
-format the release uses. Images are signed with cosign keyless signing (GitHub OIDC), carry an SBOM (syft,
-CycloneDX) and a build provenance attestation. Pin what you verified by digest, not by tag: in production (and in
-compose or Kubernetes manifests) use `ghcr.io/mhidalgo-lab/relic-bridge:0.7.0@sha256:...` (the `cosign verify`
+format the release uses. Images are signed with cosign keyless signing (GitHub OIDC), carry an SBOM
+(CycloneDX) and a build provenance attestation. Pin what you verified by digest, not by tag: in production (and in
+compose or Kubernetes manifests) use `ghcr.io/mhidalgo-lab/relic-bridge:<version>@sha256:...` (the `cosign verify`
 output prints the digest). Tags are immutable by convention, and `:latest` moves with every stable release (never
 backwards), so it is for trying things out only.
 
 ```bash
-IMAGE=ghcr.io/mhidalgo-lab/relic-bridge:0.7.0
+IMAGE=ghcr.io/mhidalgo-lab/relic-bridge:<version>   # after 0.13.3
+SIGNER=mhidalgo-lab/bridge-release/.github/workflows/release.yml
 cosign verify "$IMAGE" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity https://github.com/mhidalgo-lab/relic-bridge/.github/workflows/docker.yml@refs/heads/main
-gh attestation verify "oci://$IMAGE" --repo mhidalgo-lab/relic-bridge          # build provenance
-cosign verify-attestation "$IMAGE" --type cyclonedx \                            # SBOM
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity https://github.com/mhidalgo-lab/relic-bridge/.github/workflows/docker.yml@refs/heads/main \
-  | jq -r '.payload | @base64d | fromjson | .predicate.components[].name' | head
+  --certificate-identity-regexp '^https://github\.com/mhidalgo-lab/bridge-release/\.github/workflows/release\.yml@' \
+  --certificate-github-workflow-repository mhidalgo-lab/relic-bridge
+gh attestation verify "oci://$IMAGE" -R mhidalgo-lab/relic-bridge --signer-workflow "$SIGNER"      # build provenance
+gh attestation verify "oci://$IMAGE" -R mhidalgo-lab/relic-bridge --signer-workflow "$SIGNER" \
+  --predicate-type https://cyclonedx.org/bom --format json \
+  | jq -r '.[0].verificationResult.statement.predicate.components[].name' | head                  # SBOM
 ```
+
+The release workflow the bridge servers share signs the image; the checks also pin the repository it signed for. Images up
+to 0.13.3 were signed by this repository's own workflow. For those, replace the last two `cosign` options with
+`--certificate-identity https://github.com/mhidalgo-lab/relic-bridge/.github/workflows/docker.yml@refs/heads/main`, and
+leave out `--signer-workflow`.
 
 Build it yourself with `docker build -t relic-bridge .` from a checkout (the build uses the release configuration, with
 test hooks compiled out).

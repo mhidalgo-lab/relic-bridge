@@ -10,9 +10,10 @@
 # Needs docker, jq and openssl. It works against a Docker daemon that shares neither a filesystem nor a network with
 # this shell (a CI runner talking to a remote or sibling daemon): files go in with `docker cp`, never a bind mount, and
 # HTTP requests come from a curl container on the same private network, never from a published port.
-# Usage: scripts/docker-smoke.sh <image>
+# Usage: scripts/docker-smoke.sh [--image] <image>   (`pnpm smoke:docker --image <image>`)
 set -euo pipefail
 
+if [[ "${1:-}" == --image ]]; then shift; fi
 image="${1:?usage: docker-smoke.sh <image>}"
 here="$(cd "$(dirname "$0")" && pwd)"
 id="$$"

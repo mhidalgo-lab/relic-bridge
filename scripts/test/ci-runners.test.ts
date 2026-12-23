@@ -7,6 +7,7 @@ import { parse } from 'yaml';
 // `runs-on` fallback would run fork pull-request code there if a repository variable were ever unset.
 
 interface Job {
+  uses?: string;
   'runs-on'?: unknown;
 }
 const workflow = (name: string): { jobs: Record<string, Job> } =>
@@ -60,6 +61,7 @@ describe('runner selection (P8-64)', () => {
   it('every job runs on ubuntu-latest, except the macOS/Windows OS matrix', () => {
     for (const name of names) {
       for (const [id, job] of Object.entries(workflow(name).jobs)) {
+        if (job.uses !== undefined) continue; // a reusable workflow, pinned by commit, names its own runners
         const runsOn = job['runs-on'];
         if (name === 'ci' && id === 'sqlite-os') {
           expect(runsOn).toBe('${{ matrix.os }}');

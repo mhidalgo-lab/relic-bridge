@@ -1,5 +1,19 @@
 # relic-bridge
 
+## 0.13.4
+
+### Patch Changes
+
+- Dependency updates since 0.13.3:
+  
+  - `@cloudflare/workers-oauth-provider` 1.4.2 → 1.5.0 (bundled)
+  - `@hono/node-server` 2.1.11 → 2.1.13
+  - `@modelcontextprotocol/server` 2.5.0 → 2.6.0
+  - `hono` 4.13.26 → 4.13.27
+- d657cf5: Releases run in the workflow shared by the bridge servers. The release files and the Docker image are now signed by
+  `mhidalgo-lab/bridge-release`: add `--signer-repo mhidalgo-lab/bridge-release` when you verify them with
+  `gh attestation verify`. The image also gets an `X.Y` tag.
+
 ## 0.13.3
 
 ### Patch Changes

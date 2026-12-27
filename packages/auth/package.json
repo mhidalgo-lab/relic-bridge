@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "fast-check": "4.11.1",
-    "tsdown": "0.23.11"
+    "tsdown": "0.23.12"
   },
   "dependencies": {
     "@relic-bridge/core": "workspace:*",

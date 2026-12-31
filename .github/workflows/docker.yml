@@ -30,7 +30,7 @@ concurrency:
 jobs:
   build:
     name: Release build
-    uses: mhidalgo-lab/bridge-release/.github/workflows/build.yml@2658dc8cb27bb9a3fe51fa5a873fcda3b8bffc27 # v0.2.0
+    uses: mhidalgo-lab/bridge-release/.github/workflows/build.yml@eccb6b21c32f7057274c569cc6d94e18f526d485 # v0.2.1
     permissions:
       contents: read
     with:

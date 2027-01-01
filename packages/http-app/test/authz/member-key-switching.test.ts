@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // P4-18 (phase 4 review L2, L8; THREAT_MODEL T3, T21): a member cannot widen an administrator-pinned grant by resetting
-// it to the project default, and a personal key becomes a project default only when its owner makes that choice.
+// it to the project default, directly or through a personal key, and a personal key becomes a project default only when its owner makes that choice.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type Captured, createHarness, type Harness, PUBLIC_ORIGIN } from './harness.ts';
 
@@ -24,6 +24,29 @@ const call = (who: Who, method: string, path: string, body?: unknown) =>
 const json = (r: Captured) => JSON.parse(r.text);
 const code = (r: Captured) => `${r.status} ${json(r).error?.code ?? ''}`.trim();
 
+/** How many accounts a token can query, as `whoami` reports it over MCP; null when the token is refused. */
+const usableAccounts = async (slug: string, token: string): Promise<number | null> => {
+  const res = await h.send(
+    new Request(`${PUBLIC_ORIGIN}/p/${slug}/mcp`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        'mcp-protocol-version': '2025-06-18',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'whoami', arguments: {} },
+      }),
+    }),
+  );
+  if (res.status === 401) return null;
+  return Number(/Usable accounts: (\d+)/.exec(res.text)?.[1]);
+};
+
 describe('PATCH /me/grants/{id} with credentialId null', () => {
   it('is refused while an administrator-chosen key is pinned, and leaves the grant alone', async () => {
     const member = await h.addSession({ role: 'member' });
@@ -36,13 +59,44 @@ describe('PATCH /me/grants/{id} with credentialId null', () => {
     expect((await h.world.storage.grants.get(grantId))?.credentialId).toBe(pinned);
   });
 
-  it('is allowed from the project default and from a key the member owns', async () => {
+  it('is refused after switching a pinned grant to a personal key first', async () => {
+    const member = await h.addSession({ role: 'member' });
+    const wide = await h.addCredential({ reachable: [1, 2] });
+    const narrow = await h.addCredential({ reachable: [1] });
+    // Reaches none of the project's accounts: any valid key would do for the first step.
+    const own = await h.addCredential({ ownerUserId: member.userId, reachable: [999] });
+    const projectId = await h.addProject('two-step', { credentialId: wide, allowed: [1, 2] });
+    const grantId = await h.addGrant(projectId, { userId: member.userId, credentialId: narrow });
+    const token = await h.addToken(grantId);
+    expect(await usableAccounts('two-step', token.value)).toBe(1);
+
+    expect((await call(member, 'PATCH', `/me/grants/${grantId}`, { credentialId: own })).status).toBe(200);
+    expect(code(await call(member, 'PATCH', `/me/grants/${grantId}`, { credentialId: null }))).toBe(
+      '422 not_permitted',
+    );
+    expect((await h.world.storage.grants.get(grantId))?.credentialId).toBe(own);
+    expect(await usableAccounts('two-step', token.value)).toBeNull();
+  });
+
+  it("is refused when the administrator pinned the member's own key", async () => {
+    const member = await h.addSession({ role: 'member' });
+    const wide = await h.addCredential({ reachable: [1, 2] });
+    const own = await h.addCredential({ ownerUserId: member.userId, reachable: [1] });
+    const projectId = await h.addProject('own-pin', { credentialId: wide, allowed: [1, 2] });
+    const grantId = await h.addGrant(projectId, { userId: member.userId, credentialId: own });
+    const token = await h.addToken(grantId);
+    expect(code(await call(member, 'PATCH', `/me/grants/${grantId}`, { credentialId: null }))).toBe(
+      '422 not_permitted',
+    );
+    expect(await usableAccounts('own-pin', token.value)).toBe(1);
+  });
+
+  it('changes nothing on a grant that already uses the project default', async () => {
     const member = await h.addSession({ role: 'member' });
     const projectId = await h.addProject('free');
-    const own = await h.addCredential({ ownerUserId: member.userId });
-    const grantId = await h.addGrant(projectId, { userId: member.userId, credentialId: own });
+    const grantId = await h.addGrant(projectId, { userId: member.userId });
     expect((await call(member, 'PATCH', `/me/grants/${grantId}`, { credentialId: null })).status).toBe(200);
-    expect((await call(member, 'PATCH', `/me/grants/${grantId}`, { credentialId: null })).status).toBe(200);
+    expect((await h.world.storage.grants.get(grantId))?.credentialId).toBeNull();
   });
 
   it("still answers 404 for someone else's grant", async () => {

@@ -11,7 +11,7 @@
 //   GET  /admin/me/keys/:id             one key
 //   POST /admin/me/keys/:id/rename|revalidate|delete
 //   GET|POST /admin/me/keys/:id/rotate  replace the key (needs the confirmation box)
-//   GET|POST /admin/me/grants/:id       choose which of my keys the grant uses (or the project default)
+//   GET|POST /admin/me/grants/:id       choose which of my keys the grant uses
 //   GET  /admin/me/tokens/new[?grant=]  step 1: choose the grant, step 2: device name and lifetime
 //   POST /admin/me/tokens               issue → the one-time page (single-use form handle)
 //   POST /admin/me/tokens/:id/revoke    revoke (needs confirm=yes)
@@ -297,11 +297,16 @@ function grantPage(
   message?: string,
 ) {
   const choices = keys.filter((k) => usable(k) || k.id === grant.credentialId);
+  const onDefault = grant.credentialId === null;
+  const pinned = !onDefault && !keys.some((k) => k.id === grant.credentialId);
   return (
     <Layout title={`My grant: ${grant.label ?? projectText(grant)}`} viewer={viewer} current={BASE}>
       <p>
         Project <strong>{projectText(grant)}</strong>. An administrator decides which tools and accounts this
-        grant allows. You choose which New Relic key it uses: your own, or the project's default.
+        grant allows. You can choose which of your own New Relic keys it uses.{' '}
+        {onDefault
+          ? "It uses the project's default key now. Once you choose your own key, only an administrator can give you a grant on the default again."
+          : "To use the project's default key, ask an administrator for a new grant."}
       </p>
       <FormError message={message} />
       <Form action={adminPath`/admin/me/grants/${grant.id}`} csrf={viewer.csrf} label="Key for this grant">
@@ -316,7 +321,10 @@ function grantPage(
               : 'Keys New Relic refused cannot be chosen: replace them first.'
           }
           options={[
-            { value: '', label: 'The project default' },
+            ...(onDefault ? [{ value: '', label: 'The project default' }] : []),
+            ...(pinned
+              ? [{ value: grant.credentialId ?? '', label: 'The key an administrator chose (current)' }]
+              : []),
             ...choices.map((k) => ({
               value: k.id,
               label: `${k.label} (${k.region}, ${maskedKey(k.keyHint)})`,
@@ -798,6 +806,8 @@ export function registerMe(ui: Hono, kit: UiKit): void {
       const again = async (error?: string, message?: string) =>
         htmlResponse(grantPage(principal, grant, (await myKeys(c, principal)) ?? [], error, message), 422);
       if (chosen !== '' && !isId(chosen)) return again('Choose a key from the list.');
+      // Saved without a change; the current key may be one an administrator chose, which the API only takes from them.
+      if (chosen !== '' && chosen === grant.credentialId) return kit.redirect(BASE, 'saved');
       const res = await kit.callAdmin(
         c,
         principal,

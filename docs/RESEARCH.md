@@ -526,6 +526,9 @@ and known issues before Phase 1.
   GHSA-w3gc-668g-rf8f high; all Windows command or argument injection). `cross-spawn` comes from
   `@modelcontextprotocol/client` (`^7.0.5`), which is a dev dependency of the CLI, core and Worker, so no override is
   needed and neither package is in a shipped artifact.
+- Same approach on 2027-01-01: `ws` overridden to 8.23.4 (miniflare pins 8.23.1; GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr,
+  GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525, all high) until miniflare pins a patched version (P8-135). Dev only:
+  `pnpm audit --prod` was clean before the override.
 - Sources: npm registry metadata; orm.drizzle.team docs (SQLite column types, indexes & constraints).
 
 ## 9. WebCrypto AES-GCM and HKDF (P2-03, checked 2026-10-03)

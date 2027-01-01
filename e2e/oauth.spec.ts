@@ -2,7 +2,8 @@
 // P5-04: OAuth for MCP clients in a real Chromium, against the built `serve` with `RB_OAUTH=on`. A dynamically
 // registered client with a loopback redirect (like Claude Code or an MCP inspector) authorizes: the browser is sent to
 // sign-in, comes back to the consent page, approves, and lands on the client's callback with a code; the code becomes
-// a token that lists the project's tools. Then the deny path, a remembered approval and forgetting it. Every page is
+// a token that lists the project's tools. Then the deny path, the page coming back every time (an app that registered
+// itself is never remembered, P8-65), and the list of remembered apps. Every page is
 // checked for CSP violations (the consent form posts to us and is answered with a redirect to the client, which
 // `form-action` must allow), console errors and horizontal overflow at 1280 px and 320 px. With RB_E2E_SCREENSHOTS=1
 // the guide's consent screenshots are written to docs/guide/images.
@@ -18,6 +19,8 @@ import { watch } from './watch.ts';
 const IMAGES = fileURLToPath(new URL('../docs/guide/images/', import.meta.url));
 const SHOOT = process.env['RB_E2E_SCREENSHOTS'] === '1';
 const SLUG = 'phone-test';
+/** A remembered approval's id has the shape of a base64url SHA-256. */
+const APPROVAL_ID = 'a'.repeat(43);
 
 let server: TestServer;
 let callback: Server;
@@ -74,7 +77,7 @@ async function shoot(page: Page, name: string): Promise<void> {
 
 const b64u = (b: Buffer): string => b.toString('base64url');
 
-test('OAuth: sign-in, consent, code at a loopback callback, token, deny, remember and forget', async ({
+test('OAuth: sign-in, consent, code at a loopback callback, token, deny, ask every time, forget', async ({
   page,
 }) => {
   const w = await watch(page);
@@ -97,7 +100,11 @@ test('OAuth: sign-in, consent, code at a loopback callback, token, deny, remembe
     allowedAccountIds: [1000001, 1000002],
     defaultCredentialId: cred.id,
   })) as { id: string };
-  await api('/grants', { projectId: project.id, userId: ownerId, label: 'Read-only on Phone test' });
+  const grant = (await api('/grants', {
+    projectId: project.id,
+    userId: ownerId,
+    label: 'Read-only on Phone test',
+  })) as { id: string };
   // Signed out: the authorization starts from scratch, as on a phone.
   await page.getByRole('button', { name: 'Sign out', exact: true }).first().click();
   await page.waitForURL((u) => u.pathname !== '/admin');
@@ -201,24 +208,43 @@ test('OAuth: sign-in, consent, code at a loopback callback, token, deny, remembe
     expect(params.get('code')).toBeNull();
   });
 
-  await test.step('remember: the next authorization skips the page; forgetting brings it back', async () => {
-    await page.goto(authorizeUrl('st-4').url);
-    await page.getByLabel('Don’t ask again for this app').check();
-    await page.getByRole('button', { name: 'Allow' }).click();
-    await page.waitForURL((u) => u.href.startsWith(redirectUri));
-    await page.goto(authorizeUrl('st-5').url);
-    await page.waitForURL((u) => u.href.startsWith(redirectUri));
-    expect(received.at(-1)?.get('state')).toBe('st-5');
-    expect(received.at(-1)?.get('code')).toBeTruthy();
+  await test.step('an app that registered itself is never remembered: the page comes back every time', async () => {
+    for (const state of ['st-4', 'st-5']) {
+      await page.goto(authorizeUrl(state).url);
+      await expect(page.getByRole('heading', { name: 'Connect an app', level: 1 })).toBeVisible();
+      await expect(page.getByLabel('Don’t ask again for this app')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Allow' }).click();
+      await page.waitForURL((u) => u.href.startsWith(redirectUri));
+      expect(received.at(-1)?.get('state')).toBe(state);
+      expect(received.at(-1)?.get('code')).toBeTruthy();
+    }
+  });
 
+  await test.step('remembered apps: listed, then forgotten', async () => {
+    // Only an app with a metadata document on a public https host can be remembered, and the server rightly refuses to
+    // fetch one from loopback. So the row is written directly; consent-suite.ts covers how it is created and honoured.
+    // The `StoredApproval` shape and key of packages/http-app/src/oauth/remembered.ts.
+    const approval = {
+      grantId: grant.id,
+      clientId: 'https://app.example/client.json',
+      scope: ['mcp:read'],
+      label: null,
+      clientName: 'E2E Phone app',
+      clientKind: 'metadata_document',
+      clientHost: 'app.example',
+      redirectHost: 'app.example',
+      projectSlug: SLUG,
+      grantLabel: 'Read-only on Phone test',
+      expiresAt: Date.now() + 86_400_000,
+    };
+    server.putKv(`oauth-consent:${ownerId}:${APPROVAL_ID}`, JSON.stringify(approval));
     await page.goto(`${server.base}/oauth/approvals`);
-    await expect(page.getByRole('cell', { name: 'E2E Inspector not verified' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'E2E Phone app app.example' })).toBeVisible();
     await expectNoHorizontalScroll(page);
     await shoot(page, 'oauth-approvals');
     await page.getByRole('button', { name: 'Forget' }).click();
     await expect(page.getByText('The app will ask again next time.')).toBeVisible();
-    await page.goto(authorizeUrl('st-6').url);
-    await expect(page.getByRole('heading', { name: 'Connect an app', level: 1 })).toBeVisible();
+    await expect(page.getByText('No remembered apps.')).toBeVisible();
   });
 
   w.assertClean();

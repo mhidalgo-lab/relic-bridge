@@ -1,5 +1,19 @@
 # relic-bridge
 
+## 0.13.5
+
+### Patch Changes
+
+- Dependency updates since 0.13.4:
+  
+  - `@hono/node-server` 2.1.13 → 2.2.0
+  - `@hono/zod-openapi` 1.6.4 → 1.7.0 (bundled)
+  - `hono` 4.13.27 → 4.13.28
+- cc0d203: **Security:** a member can no longer move one of their grants back to the project's default New Relic key once the grant
+  has a key of its own. Before, a member could undo an administrator's choice of a narrower key and reach more of the
+  project's accounts. Members can still switch a grant to one of their own keys; to return to the project default, ask an
+  administrator for a new grant. Only servers with more than one user are affected.
+
 ## 0.13.4
 
 ### Patch Changes

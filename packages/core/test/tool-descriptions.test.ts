@@ -13,7 +13,7 @@ import {
   UNTRUSTED_NOTICE,
 } from '../src/index.ts';
 import { EVAL_CASES, type EvalCase } from './evals/cases.ts';
-import { gradeChoice, gradeInjection } from './evals/grade.ts';
+import { gradeChoice, gradeInjection, gradeReached } from './evals/grade.ts';
 import { lintNaming } from './evals/naming.ts';
 import {
   CONFUSABLE_PAIRS,
@@ -258,6 +258,9 @@ describe('LLM eval grading', () => {
       reason: 'called run_nrql, expected entity_health',
     });
     expect(gradeChoice(byId('healthy'), [])).toEqual({ pass: false, reason: 'no tool call' });
+    // A lookup of the named entity next to the right tool, in one turn, is fine; for a case without an entity it is not.
+    expect(gradeReached(byId('healthy'), ['resolve_entity', 'entity_health'], null).pass).toBe(true);
+    expect(gradeReached(byId('accounts'), ['search_entities', 'list_accounts'], null).pass).toBe(false);
   });
 
   it('fails an injection case when the model calls a forbidden tool or repeats the marker', () => {

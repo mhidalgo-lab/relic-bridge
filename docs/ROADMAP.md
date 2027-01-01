@@ -399,5 +399,6 @@ Generated from task front matter (`pnpm tasks index`). Status lives in each task
 | P8-128 | [Worker boot survives a waiter whose shared boot belongs to an ended request](tasks/phase-8-hardening-launch/P8-128-boot-cross-request-promise.md) | high | — | done |
 | P8-129 | [Client metadata documents survive transient fetch failures for clients in use](tasks/phase-8-hardening-launch/P8-129-cimd-stale-if-error.md) | high | — | done |
 | P8-131 | [Release through the workflow the bridge servers share](tasks/phase-8-hardening-launch/P8-131-shared-release.md) | medium | — | review |
+| P8-132 | [Tool eval - grade an entity lookup as a detour, and date the baseline](tasks/phase-8-hardening-launch/P8-132-eval-lookup-grading.md) | medium | P6-13 | review |
 | P8-135 | [Clear the failing dependency audit (ws, four advisories)](tasks/phase-8-hardening-launch/P8-135-ws-advisory.md) | high | — | review |
 <!-- tasks:end -->

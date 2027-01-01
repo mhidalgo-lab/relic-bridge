@@ -56,5 +56,6 @@ owner: ""            # human or agent working on it (optional)
 | 6 | `phase-6-tool-parity` | Official-server tool parity, prompts, resources | v0.6 |
 | 7 | `phase-7-power-features` | Charts (MCP Apps), cache, plugin, doctor, write tools, … | v0.7–0.9 |
 | 8 | `phase-8-hardening-launch` | Security review, docs site, performance, 1.0 | v1.0 |
+| 9 | `phase-9-post-1-0` | Ideas for after 1.0, by demand (none starts before P8-06) | v1.x |
 
 See [`../ROADMAP.md`](../ROADMAP.md) for the full index.

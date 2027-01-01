@@ -28,6 +28,7 @@ Facts & limits: [RESEARCH.md](RESEARCH.md) · Security: [THREAT_MODEL.md](THREAT
 | **6** | Tool parity | Alerts, issues, errors inbox, deployments, logs, APM, JVM, Kafka, synthetics, dashboards, reports, prompts, resources | v0.6 |
 | **7** | Power features | Charts (MCP Apps), cache, deep links, doctor, import/export, Claude Code plugin, self-monitoring, opt-in write tools, DO limiter, keychain, quotas, Tasks | v0.7–0.9 |
 | **8** | Hardening + launch | Final threat-model review, independent security review, benchmarks, docs site, support policy | **v1.0** |
+| **9** | After 1.0 | Service levels and error budgets, then features picked by demand (see [below](#after-10)) | v1.x |
 
 > Release numbers per phase are the original plan. Nothing was published along the way: phases 1-7 shipped together as
 > the first release, **0.7.0**; 0.8.0 carries the live-test fixes; v1.0 follows Phase 8.
@@ -42,10 +43,29 @@ flowchart LR
   P5 --> P6[6 Tool parity]
   P6 --> P7[7 Power features]
   P7 --> P8[8 Hardening + 1.0]
+  P8 --> P9[9 After 1.0]
 ```
 
 > Parallelism: P0-10 (prior art) runs anytime; within Phase 1 the test harness (P1-12) starts with P1-01; Phase 6
 > tools are largely independent of each other and can be split across agents.
+
+## After 1.0
+
+Phase 9 holds ideas, not commitments. Nothing in it starts before the 1.0 launch (P8-06), and each task is refined first.
+
+| When | Task | Why then |
+|---|---|---|
+| First | Service levels and error budgets (P9-01) | The clearest gap for users: no tool reads them today |
+| Early | Readiness check (P9-08) | Small, useful to anyone who self-hosts |
+| If the evals show a gain | Tool profiles (P9-02) | Cheap, but only worth it with a measured benefit |
+| On demand | Data minimization (P9-04), permission preview (P9-03), CI deployment check (P9-05), investigation bundles (P9-06), audit delivery (P9-07) | Each needs a real user asking for it |
+
+**Not planned:**
+
+- **Scheduled investigations and notifications.** They need a job executor, stored consent to run without a person, and a
+  new authorization model. Today's MCP Tasks only do work when a client polls.
+- **Unrestricted GraphQL** (ADR-0014) and **autonomous remediation** (ADR-0015, ADR-0016: writes stay opt-in and approved).
+- **Multi-tenant SaaS and other observability vendors.** relic-bridge is software you self-host, for New Relic.
 
 ## Decision log
 
@@ -402,4 +422,17 @@ Generated from task front matter (`pnpm tasks index`). Status lives in each task
 | P8-132 | [Tool eval - grade an entity lookup as a detour, and date the baseline](tasks/phase-8-hardening-launch/P8-132-eval-lookup-grading.md) | medium | P6-13 | review |
 | P8-133 | [Client compatibility page - Tasks are served on stdio and pass-through](tasks/phase-8-hardening-launch/P8-133-tasks-compatibility-docs.md) | low | P7-22 | review |
 | P8-135 | [Clear the failing dependency audit (ws, four advisories)](tasks/phase-8-hardening-launch/P8-135-ws-advisory.md) | high | — | review |
+
+### Phase 9
+
+| ID | Task | Priority | Depends on | Status |
+|---|---|---|---|---|
+| P9-01 | [Service levels and error budgets](tasks/phase-9-post-1-0/P9-01-service-levels.md) | high | P8-06 | todo |
+| P9-02 | [Named tool profiles](tasks/phase-9-post-1-0/P9-02-tool-profiles.md) | medium | P8-06 | todo |
+| P9-03 | [Preview the effect of a project or grant change](tasks/phase-9-post-1-0/P9-03-permission-preview.md) | low | P8-06 | todo |
+| P9-04 | [Per-project field policies for returned data](tasks/phase-9-post-1-0/P9-04-data-minimization.md) | medium | P8-06 | todo |
+| P9-05 | [Deployment check for CI pipelines](tasks/phase-9-post-1-0/P9-05-ci-deployment-check.md) | low | P8-06 | todo |
+| P9-06 | [Reproducible investigation bundles](tasks/phase-9-post-1-0/P9-06-investigation-bundles.md) | low | P8-06 | todo |
+| P9-07 | [Deliver audit events to an external destination](tasks/phase-9-post-1-0/P9-07-audit-delivery.md) | low | P8-06 | todo |
+| P9-08 | [Readiness check next to /health](tasks/phase-9-post-1-0/P9-08-readiness.md) | medium | P8-06 | todo |
 <!-- tasks:end -->

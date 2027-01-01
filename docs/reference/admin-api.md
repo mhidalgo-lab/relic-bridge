@@ -946,7 +946,7 @@ Grants assigned to you (an administrator creates them), with the project to conn
 
 Use one of my keys for my grant
 
-Points one of your live grants at one of your own keys, or back at the project default (`null`, refused with 422 when an administrator pinned a key you do not own). The key must be yours and valid; the grant's scope (tools, accounts, limits) does not change.
+Points one of your live grants at one of your own keys, while `null` only keeps a grant that already uses the project default there (422 once the grant has a key of its own: ask an administrator for a new grant). The key must be yours and valid; the grant's scope (tools, accounts, limits) does not change.
 
 | Parameter | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -956,7 +956,7 @@ Request body (`SetMyGrantCredential`):
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `credentialId` | `string \| null` | yes | One of your own keys (`GET /me/credentials`); null = the project default. |
+| `credentialId` | `string \| null` | yes | One of your own keys (`GET /me/credentials`); null = the project default, only while the grant already uses it. |
 
 | Status | Body | Description |
 | --- | --- | --- |
@@ -1783,7 +1783,7 @@ One live browser session of the caller (P8-96). Never the cookie, its hash or th
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `credentialId` | `string \| null` | yes | One of your own keys (`GET /me/credentials`); null = the project default. |
+| `credentialId` | `string \| null` | yes | One of your own keys (`GET /me/credentials`); null = the project default, only while the grant already uses it. |
 
 ### SetOAuthRegistration
 

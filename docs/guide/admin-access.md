@@ -126,7 +126,7 @@ Any signed-in user (member, admin or owner) can manage what is theirs; the boots
 | `GET /me/credentials`, `POST /me/credentials` | List your New Relic keys (masked); add one (validated first, stored encrypted, always owned by you, at most 10). |
 | `PATCH /me/credentials/{id}`, `DELETE ...`, `POST .../rotate`, `POST .../revalidate` | Rename, delete (`409` while a grant uses it), replace or re-check your key. |
 | `GET /me/grants` | The grants an administrator assigned to you, with the project to connect to (`/p/{slug}/mcp`). |
-| `PATCH /me/grants/{id}` `{"credentialId": "cred_..."}` | Use one of your keys for your grant, or `null` for the project default (only while the grant uses a key you own or the project default: when an administrator pinned another key, `422 not_permitted`, so a member cannot widen a narrowed grant). Tools, accounts and limits stay as the administrator set them. |
+| `PATCH /me/grants/{id}` `{"credentialId": "cred_..."}` | Use one of your keys for your grant. `null` (the project default) is accepted only while the grant already uses the default: once it has a key of its own, whoever chose it, the answer is `422 not_permitted`, so a member cannot widen a narrowed grant. To go back to the default, ask an administrator for a new grant. Tools, accounts and limits stay as the administrator set them. |
 | `GET /me/tokens`, `POST /me/tokens`, `POST /me/tokens/{id}/revoke` | List, issue (shown once, at most 20 live per grant) and revoke device tokens on your grants. |
 
 BYO-key flow: ask an administrator for a grant on the project, `POST /me/credentials`, `PATCH /me/grants/{id}`, then
@@ -196,8 +196,8 @@ self-service API above and shows only your own rows:
 - **My keys**: add a New Relic User key (a password field, checked with New Relic, stored encrypted, never shown again:
   pages show the last 4 characters), rename it, check it again, replace it or delete it (up to 10 keys). Deleting asks
   for confirmation and is refused while one of your grants uses the key.
-- **My grants**: the projects an administrator assigned to you. "Change key" points a grant at one of your usable keys
-  or back at the project default. Scope (tools, accounts, limits) stays with administrators.
+- **My grants**: the projects an administrator assigned to you. "Change key" points a grant at one of your usable keys.
+  Going back to the project default needs a new grant from an administrator. Scope (tools, accounts, limits) stays with administrators.
 - **My device tokens**: "New device token" asks for a grant, a device name and a lifetime, then shows the token once with
   connect snippets (up to 20 live tokens per grant). Revoking asks for confirmation.
 

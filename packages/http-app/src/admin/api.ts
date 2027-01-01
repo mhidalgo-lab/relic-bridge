@@ -923,7 +923,7 @@ const routes = {
     tags: ['me'],
     summary: 'Use one of my keys for my grant',
     description:
-      'Points one of your live grants at one of your own keys, or back at the project default (`null`, refused with 422 when an administrator pinned a key you do not own). ' +
+      'Points one of your live grants at one of your own keys, while `null` only keeps a grant that already uses the project default there (422 once the grant has a key of its own: ask an administrator for a new grant). ' +
       "The key must be yours and valid; the grant's scope (tools, accounts, limits) does not change.",
     request: { params: S.IdParam, ...BODY(S.SetMyGrantCredentialBody) },
     responses: { 200: json(S.MyGrantOne, 'Updated'), ...errors(404, 409, 413, 415, 422) },
@@ -2507,7 +2507,7 @@ export function createAdminApi(deps: AdminApiDeps): OpenAPIHono<AdminEnv> {
           if (error instanceof ConflictError) {
             throw new AdminApiError(
               'conflict',
-              'the key is still used by a grant: point the grant at another key first',
+              'the key is still used by a grant: point the grant at another key, or ask an administrator to delete the grant',
               { field: 'id' },
             );
           }
@@ -2588,17 +2588,15 @@ export function createAdminApi(deps: AdminApiDeps): OpenAPIHono<AdminEnv> {
           throw new AdminApiError('conflict', 'the grant is revoked', { field: 'id' });
         }
         if (body.credentialId === null) {
-          // Back to the project default only from a key the member owns: a key an administrator pinned (narrow
-          // accounts) must not be widened by the member (phase 4 review L2, P4-18).
+          // A member never moves a grant onto the project default, whoever owns the current key. The grant does not
+          // record who chose its key, so "my own key now" does not prove that the default was ever allowed: an
+          // administrator may have pinned another key before, or this very key (P4-18, THREAT_MODEL T3).
           if (existing.credentialId !== null) {
-            const current = await storage.credentials.get(existing.credentialId);
-            if (current !== null && current.ownerUserId !== self.id) {
-              throw new AdminApiError(
-                'not_permitted',
-                'an administrator chose the key of this grant: ask them to change it',
-                { field: 'credentialId' },
-              );
-            }
+            throw new AdminApiError(
+              'not_permitted',
+              'only an administrator can put a grant back on the project default: ask them for a new grant',
+              { field: 'credentialId' },
+            );
           }
         } else {
           const credential = await ownCredential(body.credentialId, self.id);

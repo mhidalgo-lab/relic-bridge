@@ -500,7 +500,7 @@ export const MyGrantSchema = GrantSchema.extend({
 export const SetMyGrantCredentialBody = z
   .strictObject({
     credentialId: idRef(
-      'One of your own keys (`GET /me/credentials`); null = the project default.',
+      'One of your own keys (`GET /me/credentials`); null = the project default, only while the grant already uses it.',
     ).nullable(),
   })
   .openapi('SetMyGrantCredential');

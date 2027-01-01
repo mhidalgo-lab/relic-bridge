@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { axeViolations } from './dom.ts';
 import { type Fake, fakeDeps, ONCE_HANDLE, ORIGIN, same, T, uiApp } from './fixtures.ts';
-import { type MeScript, meApi, meScript, NEW_TOKEN, THEIRS } from './me-fixture.ts';
+import { type MeScript, MY_GRANT, meApi, meScript, NEW_TOKEN, THEIRS } from './me-fixture.ts';
 
 const KEY = 'NRAK-MEMBERTESTKEY0123456789ABCD';
 const csrf = (role: string) => `${role.toUpperCase()}-${'c'.repeat(37)}`;
@@ -251,6 +251,25 @@ describe('member screens: grants', () => {
     );
     await post(app, '/admin/me/grants/grt_mine', { credentialId: '' });
     expect(changes(fake).map((c) => c.body)).toEqual([{ credentialId: 'cred_mine' }, { credentialId: null }]);
+  });
+
+  it('a grant with a key of its own does not offer the project default', async () => {
+    const own = setup();
+    own.script.grants = [{ ...MY_GRANT, credentialId: 'cred_mine' }];
+    const mine = (await get(own.app, '/admin/me/grants/grt_mine')).html;
+    expect(mine).toContain('value="cred_mine"');
+    expect(mine).not.toContain('The project default');
+    expect(mine).toContain('ask an administrator for a new grant');
+
+    const pinned = setup();
+    pinned.script.grants = [{ ...MY_GRANT, credentialId: 'cred_shared' }];
+    const { html } = await get(pinned.app, '/admin/me/grants/grt_mine');
+    expect(html).toContain('The key an administrator chose (current)');
+    expect(html).not.toContain('The project default');
+    // Saving it unchanged calls nothing.
+    const res = (await post(pinned.app, '/admin/me/grants/grt_mine', { credentialId: 'cred_shared' })).res;
+    expect(res.status).toBe(303);
+    expect(changes(pinned.fake)).toEqual([]);
   });
 
   it('a key the API refuses shows its message on the field; a revoked grant has no page', async () => {

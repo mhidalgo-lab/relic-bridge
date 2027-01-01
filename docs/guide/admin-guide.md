@@ -120,7 +120,7 @@ nobody shares a key. You (admin or owner) shape the access; members attach their
 4. **Each member signs in, opens *My access*** and:
    - *Add a key*: pastes their New Relic User key (checked with New Relic, stored encrypted, never shown again);
    - *Change key* on their grant, to use their own key instead of the project default (tools, accounts and limits stay
-     as you set them);
+     as you set them). They cannot switch back to the default themselves: create a new grant for that;
    - *New device token* per device (`laptop`, `phone`): shown once, with connect snippets.
 5. If a member's key stops working (New Relic refuses it), their grant stops; yours and everyone else's do not.
 

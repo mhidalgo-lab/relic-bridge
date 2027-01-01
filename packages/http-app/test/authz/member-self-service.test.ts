@@ -107,7 +107,10 @@ describe('the BYO-key flow as a member', () => {
     ).toBe(200);
     expect((await call(member, 'POST', `/me/credentials/${credential.id}/revalidate`)).status).toBe(200);
     expect(code(await call(member, 'DELETE', `/me/credentials/${credential.id}`))).toBe('409 conflict');
-    expect((await call(member, 'PATCH', `/me/grants/${grantId}`, { credentialId: null })).status).toBe(200);
+    expect(code(await call(member, 'PATCH', `/me/grants/${grantId}`, { credentialId: null }))).toBe(
+      '422 not_permitted',
+    );
+    await h.world.storage.grants.delete(grantId);
     expect((await call(member, 'DELETE', `/me/credentials/${credential.id}`)).status).toBe(204);
 
     // Every change is audited with the member as actor and marked as self-service; no secret in any row.

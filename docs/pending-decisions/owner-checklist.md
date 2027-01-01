@@ -41,7 +41,7 @@ drift, open a task.
 - [x] `RB_LIVE_API_KEY=… pnpm nerdgraph:schema` once, commit
       `scripts/fixtures/nerdgraph-schema.json.gz`; this turns on the document-vs-schema check in `pnpm test`, then fix
       any document it reports (P8-32, docs/dev/testing.md). Done 2026-10-12 (P8-37): first snapshot committed, every document valid.
-- [ ] `ANTHROPIC_API_KEY=… pnpm eval:tools` once; record the baseline in `docs/dev/evals.md` and pick the gate
+- [ ] `ANTHROPIC_API_KEY=… pnpm eval:tools --out eval-report.json --min 0.9` on the current version (the 2026-10-09 run predates 0.7.0); record it in `docs/dev/evals.md` and pick the gate
       (P6-13, P6-19, P6-22).
 - [ ] `claude mcp add` quickstart with a real key in Claude Code + one JSON-config client (P1-11, P1-14).
 - [ ] Open one NRQL and one issue link in US and EU; fix `packages/core/src/links.ts` (P7-03).

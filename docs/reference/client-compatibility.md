@@ -109,10 +109,17 @@ No real host rendered it. Since P7-16 the link and the view are shown only to cl
 ## MCP Tasks (P7-13, 2026-10-06)
 
 With the Tasks extension (`io.modelcontextprotocol/tasks`, MCP 2026-07-28) a client gets a task for a slow `run_nrql`
-and polls `tasks/get` instead of calling `get_query_result`. Offered on the project HTTP routes of `serve` and the
-Worker only (not stdio, not pass-through), and only to 2026-07-28 requests: the extension is declared in each request's `_meta`, so a 2025-era `initialize` does not advertise it (P8-92). Evidence: the server side is **T** with raw 2026-07-28 JSON-RPC requests
-(`packages/http-app/test/tasks.test.ts`, authorization on the HTTP app and the Worker in
-`packages/http-app/test/authz/tasks.test.ts`). The MCP TypeScript SDK client 2.2.0 does not declare the extension, so it
+and polls `tasks/get` instead of calling `get_query_result`. The composite reports and health checks work the same way.
+Only 2026-07-28 requests get one: the extension is declared in each request's `_meta`, so a 2025-era `initialize` does
+not advertise it (P8-92). `RB_TASKS=off` turns Tasks off everywhere (P7-34).
+
+| Where | Tasks | Records live | Evidence |
+|---|---|---|---|
+| Project routes of `serve` and the Worker | yes (P7-13) | project storage | **T** (`packages/http-app/test/tasks.test.ts`, `packages/http-app/test/authz/tasks.test.ts`) |
+| stdio | yes (P7-22) | the process, lost when it exits | **T** (`apps/cli/test/stdio.test.ts`) |
+| Pass-through route | yes (P7-22) | the host's task store, else the process; one New Relic key and region only | **T** (`packages/http-app/test/authz/tasks.test.ts`) |
+
+The tests send raw 2026-07-28 JSON-RPC requests. The MCP TypeScript SDK client 2.2.0 does not declare the extension, so it
 gets the `queryId` handle (T). No real client was run.
 
 | Client | Uses Tasks | Without it |

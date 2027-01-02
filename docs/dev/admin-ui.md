@@ -164,6 +164,7 @@ helpers) and `packages/http-app/test/authz/consent-suite.ts`.
 - `e2e/` (P4-11, `pnpm test:e2e`, Playwright + Chromium, outside `pnpm test`): the real built `serve` with a mock IdP and
   a NerdGraph stand-in; one spec drives the whole panel at 1280 px and 320 px and fails on CSP / Trusted Types
   violations (`securitypolicyviolation` plus console errors), uncaught errors, failed requests and horizontal overflow.
+  `member-key.spec.ts` covers the member's "Change key" page, `oauth.spec.ts` the consent pages (P8-136).
   It also checks the copy button (clipboard). `pnpm e2e:screenshots` rewrites `docs/guide/images/` in light and dark;
   secret-looking blocks (the token, client snippets) are masked in the pictures. Run it after changing page headers,
   the CSP, forms or the layout. HTTP tests cannot see browser behaviour: it found that `Referrer-Policy: no-referrer`

@@ -5,6 +5,11 @@ see [remote servers](#remote-servers-self-hosted-http). For stdio, read the [loc
 first for the key, account id and region. In the examples replace `<your User key>` with your `NRAK-…` key and
 `1234567` with your account id.
 
+Install the program first: `npm install -g relic-bridge`. The entries below start it directly, not through `npx`: a
+client starts the server in the open project, and npx runs what that folder brings along, with your key
+([quickstart](quickstart-local.md#install)). If you have an entry that starts `npx`, change it;
+`relic-bridge doctor --client-configs` finds them.
+
 Two rules apply to every client:
 
 1. **Put `NEW_RELIC_*` in the server's `env` block.** Clients start stdio servers with a minimal environment (see
@@ -22,7 +27,7 @@ claude mcp add relic \
   --env NEW_RELIC_API_KEY=<your User key> \
   --env NEW_RELIC_ACCOUNT_ID=1234567 \
   --env NEW_RELIC_REGION=US \
-  -- npx -y relic-bridge
+  -- relic-bridge
 ```
 
 - The default scope is `local` (only you, only this project, stored in `~/.claude.json`). Add `--scope user` to use the
@@ -43,8 +48,7 @@ Open *Settings > Developer > Edit Config*, which opens `claude_desktop_config.js
 {
   "mcpServers": {
     "relic": {
-      "command": "npx",
-      "args": ["-y", "relic-bridge"],
+      "command": "relic-bridge",
       "env": {
         "NEW_RELIC_API_KEY": "<your User key>",
         "NEW_RELIC_ACCOUNT_ID": "1234567",
@@ -58,8 +62,9 @@ Open *Settings > Developer > Edit Config*, which opens `claude_desktop_config.js
 Quit and restart Claude Desktop completely after editing. The tools appear under the connectors/tools menu of a new
 chat. Logs: `~/Library/Logs/Claude/mcp-server-relic.log` (macOS) or `%APPDATA%\Claude\logs\` (Windows).
 
-Desktop doesn't use your shell's `PATH`: if `npx` isn't found, use the absolute path to `npx` as `command`. On Windows, if `npx` fails to start, use `"command": "cmd"` with
-`"args": ["/c", "npx", "-y", "relic-bridge"]`.
+Desktop doesn't use your shell's `PATH`: if `relic-bridge` isn't found, use its absolute path as `command`
+(`which relic-bridge`). On Windows, if it fails to start, use the full path of `relic-bridge.cmd`
+(`where.exe relic-bridge`).
 
 ## Cursor
 
@@ -70,8 +75,7 @@ the same `mcpServers` object as Claude Desktop:
 {
   "mcpServers": {
     "relic": {
-      "command": "npx",
-      "args": ["-y", "relic-bridge"],
+      "command": "relic-bridge",
       "env": {
         "NEW_RELIC_API_KEY": "<your User key>",
         "NEW_RELIC_ACCOUNT_ID": "1234567",
@@ -103,8 +107,7 @@ never sits in the file:
   "servers": {
     "relic": {
       "type": "stdio",
-      "command": "npx",
-      "args": ["-y", "relic-bridge"],
+      "command": "relic-bridge",
       "env": {
         "NEW_RELIC_API_KEY": "${input:newrelic-api-key}",
         "NEW_RELIC_ACCOUNT_ID": "1234567",
@@ -221,7 +224,9 @@ Windows):
 }
 ```
 
-Restart Desktop fully after editing; the `command`/`PATH` notes in the Claude Desktop section above apply.
+Restart Desktop fully after editing; Desktop doesn't use your shell's `PATH`, so give the absolute path of `npx` if it
+isn't found (on Windows, `"command": "cmd"` with `"/c", "npx"` first in `args`). `npx` is used here because Claude
+Desktop has no open project: don't copy this entry into another client.
 
 Only the Claude Code snippet was checked (against its documentation and its CLI). The Cursor, VS Code and Claude
 Desktop snippets follow each client's documentation but haven't been run by the maintainers. For
@@ -275,15 +280,16 @@ there are no status notifications, so the client asks with `tasks/get`.
 
 ## Other clients and MCP Inspector
 
-Any client that can launch a stdio server works: give it the command `npx -y relic-bridge` and the three `env`
+Any client that can launch a stdio server works: give it the command `relic-bridge` and the three `env`
 variables. To test without an AI client:
 
 ```sh
 NEW_RELIC_API_KEY=<your User key> NEW_RELIC_ACCOUNT_ID=1234567 \
-  npx @modelcontextprotocol/inspector npx -y relic-bridge
+  npx @modelcontextprotocol/inspector relic-bridge
 ```
 
-(The Inspector passes its own environment to the server.)
+(The Inspector passes its own environment to the server. Run this from your home folder, not from inside a project you
+do not trust: `npx` runs what the folder brings along.)
 
 ## Check that it works
 

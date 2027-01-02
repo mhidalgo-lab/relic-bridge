@@ -5,7 +5,8 @@
 //   node scripts/release.ts sync-version [--check] → writes (or checks) VERSION in packages/core/src/version.ts and
 //                                                  the versions in the MCP Registry metadata (server.json, P7-14)
 //                                                  and the Claude Code plugin manifest (P8-120) and the
-//                                                  Agent Plugins manifest (P8-122)
+//                                                  Agent Plugins manifest (P8-122), and the version the plugin
+//                                                  launcher pins (P8-138)
 //   node scripts/release.ts check-changesets     → part of `pnpm lint` (P8-84): every pending changeset names only
 //                                                  packages changesets can version (not private, not ignored)
 //
@@ -24,6 +25,9 @@ export const PLUGIN_JSON = 'plugins/relic-bridge/.claude-plugin/plugin.json';
 export const AGENT_PLUGIN_JSON = 'plugin.json';
 /** Plugin manifests whose top-level `version` follows the CLI package. */
 export const PLUGIN_MANIFESTS = [PLUGIN_JSON, AGENT_PLUGIN_JSON] as const;
+
+/** The plugin launcher (P8-138): it pins the npm package it starts, in both plugin formats. */
+export const LAUNCHER = 'plugins/relic-bridge/launch.mjs';
 
 /** Strict SemVer (no build metadata), so the value is safe to put into workflow outputs and tag names. */
 export const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
@@ -178,6 +182,18 @@ export function writePluginJsonVersion(text: string, version: string, file: stri
   return out;
 }
 
+const LAUNCHER_PIN_RE = /'npx -y relic-bridge@([^' ]+)'/;
+
+export function launcherVersion(source: string): string | undefined {
+  return LAUNCHER_PIN_RE.exec(source)?.[1];
+}
+
+export function writeLauncherVersion(source: string, version: string): string {
+  if (!SEMVER_RE.test(version)) throw new Error(`Not a SemVer version: ${version}`);
+  if (!LAUNCHER_PIN_RE.test(source)) throw new Error(`No pinned ${PACKAGE_NAME} in ${LAUNCHER}`);
+  return source.replace(LAUNCHER_PIN_RE, `'npx -y ${PACKAGE_NAME}@${version}'`);
+}
+
 export function cliVersion(root: string): string {
   const pkg = JSON.parse(readFileSync(`${root}/${CLI_DIR}/package.json`, 'utf8')) as {
     name: string;
@@ -198,6 +214,8 @@ function main(argv: readonly string[]): number {
       const source = readFileSync(file, 'utf8');
       const serverFile = `${root}/${SERVER_JSON}`;
       const serverText = readFileSync(serverFile, 'utf8');
+      const launcherFile = `${root}/${LAUNCHER}`;
+      const launcher = readFileSync(launcherFile, 'utf8');
       const plugins = PLUGIN_MANIFESTS.map((name) => ({
         name,
         text: readFileSync(`${root}/${name}`, 'utf8'),
@@ -226,8 +244,16 @@ function main(argv: readonly string[]): number {
             return 1;
           }
         }
+        const pinned = launcherVersion(launcher);
+        if (pinned !== version) {
+          console.error(
+            `✗ ${LAUNCHER} pins ${JSON.stringify(pinned)}, ${CLI_DIR}/package.json has '${version}'. Run node scripts/release.ts sync-version`,
+          );
+          return 1;
+        }
         return 0;
       }
+      writeFileSync(launcherFile, writeLauncherVersion(launcher, version));
       writeFileSync(file, writeVersionConst(source, version));
       writeFileSync(serverFile, writeServerJsonVersion(serverText, version));
       for (const { name, text } of plugins) {

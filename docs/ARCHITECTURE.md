@@ -71,7 +71,7 @@
 
 | Mode | Storage | Client auth | Who it's for |
 |---|---|---|---|
-| **A. stdio, env vars** | none (env) | none (local process) | Fastest start: `npx relic-bridge` |
+| **A. stdio, env vars** | none (env) | none (local process) | Fastest start: `npm install -g relic-bridge` |
 | **B. stdio, config file** | `yaml` (read-only; keys taken from env/keychain) | none | Several projects locally, no server |
 | **C. Self-hosted HTTP** (`relic-bridge serve`, Docker) | `sqlite` | tokens → OAuth | Home server, VPS, company network |
 | **D. Cloudflare Worker** | `d1` (OAuth state too, ADR-0011) | tokens → OAuth | Reachable from every device including phone; no server to run |

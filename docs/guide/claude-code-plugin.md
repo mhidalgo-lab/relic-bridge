@@ -5,7 +5,7 @@ configuration, investigation skills and slash commands. It lives in `plugins/rel
 a marketplace manifest (`.claude-plugin/marketplace.json`).
 
 > **Status.** Not published to any marketplace or to the MCP Registry yet (owner decision). Install it from a checkout.
-> The MCP config uses `npx -y relic-bridge`, which fetches the published npm package (0.7.0 or later).
+> The MCP config runs `launch.mjs`, which fetches the published npm package with `npx`, at the plugin's own version.
 
 ## Install (from a checkout or the GitHub repo)
 
@@ -24,12 +24,22 @@ Validate the files offline with `claude plugin validate plugins/relic-bridge` an
 
 The repository root is also an [Agent Plugins](https://agent-plugins.org/specification) 1.0.0 plugin, for clients and
 scanners that read that format: `plugin.json` (same name, version and description as the Claude Code manifest),
-`mcp.json` (the same `npx -y relic-bridge` stdio server) and `skills/`, a link to `plugins/relic-bridge/skills/`.
+`mcp.json` (the same launcher, as `${PLUGIN_ROOT}/plugins/relic-bridge/launch.mjs`) and `skills/`, a link to `plugins/relic-bridge/skills/`.
 Agent Plugins 1.0.0 has no slash commands and no `${VAR}` expansion other than `${PLUGIN_ROOT}` and `${PLUGIN_DATA}`,
 so `mcp.json` sets no `env`: the client passes `NEW_RELIC_API_KEY`, `NEW_RELIC_ACCOUNT_ID` and `NEW_RELIC_REGION` from
 its own environment (or the server starts in setup mode). `pnpm version-packages` keeps its version in step, and
 `scripts/test/agent-plugin.test.ts` checks both files against the 1.0.0 schema constraints. On Windows, clone with
 `core.symlinks=true` for `skills/` to be a directory.
+
+## How the server starts
+
+`.mcp.json` and `mcp.json` run `node launch.mjs`. The launcher starts `npx -y relic-bridge@<version>` with the plugin's
+folder as working directory. A client starts the server in the open project, and npx there would run what that folder
+brings along (`node_modules/.bin`, `.npmrc`), with your key. `pnpm version-packages` keeps the pinned version equal to the
+plugin's, and `pnpm lint` checks it.
+
+So the server's working directory is no longer the project: a **relative path** in a setting inherited from your
+environment (`RB_CONFIG`, `NODE_EXTRA_CA_CERTS`) is read from the plugin's folder and not found. Use absolute paths.
 
 ## Credentials
 
@@ -47,8 +57,8 @@ same way, or names the variable in its startup error when only some are set.
 
 The first start downloads the package with `npx`, and Claude Code waits 30 seconds for a server to connect. If `/mcp`
 shows a connection timeout (common when many servers start at once), retry from `/mcp`, start Claude Code with
-`MCP_TIMEOUT=60000`, or install the package once (`npm install -g relic-bridge`) and change the command to
-`relic-bridge`.
+`MCP_TIMEOUT=60000`, or install the package once (`npm install -g relic-bridge`), add it as your own server
+(`claude mcp add relic … -- relic-bridge`, [clients](clients.md#claude-code)) and disable the plugin's one in `/mcp`.
 
 ## What is in it
 

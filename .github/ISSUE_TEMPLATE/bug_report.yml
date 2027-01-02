@@ -15,7 +15,7 @@ body:
     id: mode
     attributes:
       label: Deployment mode
-      options: [stdio (npx), Node serve, Docker, Cloudflare Worker]
+      options: [stdio (installed or plugin), Node serve, Docker, Cloudflare Worker]
     validations: { required: true }
   - type: input
     id: client

@@ -6,7 +6,14 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { AGENT_PLUGIN_JSON, PLUGIN_JSON, PLUGIN_MANIFESTS, SERVER_JSON } from '../release.ts';
+import {
+  AGENT_PLUGIN_JSON,
+  LAUNCHER,
+  launcherVersion,
+  PLUGIN_JSON,
+  PLUGIN_MANIFESTS,
+  SERVER_JSON,
+} from '../release.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
@@ -80,12 +87,19 @@ describe('mcp.json (Agent Plugins 1.0.0 MCP configuration)', () => {
     const relic = servers['relic'] as Record<string, unknown>;
     for (const k of Object.keys(relic)) expect(['type', 'command', 'args', 'env', 'cwd'], k).toContain(k);
     expect(relic['type']).toBe('stdio');
-    expect(relic['command']).toBe('npx');
+    expect(relic['command']).toBe('node');
     const claudeMcp = JSON.parse(read('plugins/relic-bridge/.mcp.json')) as {
       mcpServers: { relic: { command: string; args: string[] } };
     };
     expect(relic['command']).toBe(claudeMcp.mcpServers.relic.command);
-    expect(relic['args']).toEqual(claudeMcp.mcpServers.relic.args);
+    // The same launcher: here the plugin root is the repository root (P8-138).
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the client fills it in.
+    expect(relic['args']).toEqual(['${PLUGIN_ROOT}/plugins/relic-bridge/launch.mjs']);
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the client fills it in.
+    expect(claudeMcp.mcpServers.relic.args).toEqual(['${CLAUDE_PLUGIN_ROOT}/launch.mjs']);
+    expect(launcherVersion(read(LAUNCHER))).toBe(
+      (json('apps/cli/package.json') as { version: string }).version,
+    );
   });
 
   it('carries no env: the spec expands no env references and forbids secrets there; the key stays client-managed', () => {

@@ -57,7 +57,7 @@ relic-bridge keychain delete nr-acme
 | Windows | `PasswordVault` (Credential Manager), through Windows PowerShell | nothing (built in) |
 
 - **No native module.** The tools above are run directly and the value reaches them on **stdin**, never as an argument
-  (a process list would show it), so the single-file `npx relic-bridge` package gains no dependency.
+  (a process list would show it), so the single-file `relic-bridge` package gains no dependency.
 - Names are lowercase letters, digits, `.`, `-`, `_` (up to 64). Values are limited to `A-Z a-z 0-9 _ + / = . ~ : -`
   (New Relic keys and `v1:<base64>` master keys fit).
 - **No silent fallback.** A missing entry, a locked keychain or a missing tool is an error with a fix (`doctor` shows the

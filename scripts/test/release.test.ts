@@ -9,6 +9,7 @@ import {
   AGENT_PLUGIN_JSON,
   changesetPackages,
   classifyChangesets,
+  launcherVersion,
   PLUGIN_JSON,
   PLUGIN_MANIFESTS,
   pendingChangesets,
@@ -16,6 +17,7 @@ import {
   readVersionConst,
   SEMVER_RE,
   versionablePackages,
+  writeLauncherVersion,
   writePluginJsonVersion,
   writeVersionConst,
 } from '../release.ts';
@@ -100,6 +102,19 @@ describe('version constant', () => {
     expect(() => writeVersionConst('no constant here', '0.1.0')).toThrow(/VERSION/);
     expect(SEMVER_RE.test('1.2.3-rc.1')).toBe(true);
     expect(SEMVER_RE.test('1.2.3\nmode=publish')).toBe(false);
+  });
+});
+
+describe('launcher version (P8-138)', () => {
+  const source = "const server = spawn('npx -y relic-bridge@0.13.0', {";
+
+  it('reads and rewrites the pinned package', () => {
+    expect(launcherVersion(source)).toBe('0.13.0');
+    expect(writeLauncherVersion(source, '0.14.0')).toBe(
+      "const server = spawn('npx -y relic-bridge@0.14.0', {",
+    );
+    expect(() => writeLauncherVersion("spawn('npx -y relic-bridge')", '0.14.0')).toThrow(/No pinned/);
+    expect(() => writeLauncherVersion(source, '1.0.0 && x')).toThrow(/Not a SemVer/);
   });
 });
 

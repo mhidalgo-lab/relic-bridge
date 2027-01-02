@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // `doctor --client-configs` and the device-token check (P7-17): every client format, in-memory files, mocked fetch.
 // No real client config file is ever read, and no token may reach the output.
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { generateTokenString } from '@relic-bridge/auth';
 import { createLogger, type FetchLike } from '@relic-bridge/core';
 import { describe, expect, it } from 'vitest';
@@ -8,7 +12,7 @@ import { parseManageArgs } from '../src/manage/args.ts';
 import { type buildReport, doctorCommand } from '../src/manage/doctor.ts';
 import { clientConfigFiles } from '../src/manage/doctor-clients.ts';
 import type { ManageContext, ManageHost } from '../src/manage/io.ts';
-import { clientConfig } from '../src/manage/render.ts';
+import { CLIENTS, clientConfig } from '../src/manage/render.ts';
 import { FAKE_KEY, memoryFs } from './helpers.ts';
 
 const logger = createLogger({ level: 'error', sink: () => {} });
@@ -67,6 +71,85 @@ const cc = (id: string, r: Awaited<ReturnType<typeof run>>) => r.report.checks.f
 const file = (text: string) => ({ text });
 const snippet = (c: Parameters<typeof clientConfig>[0], url = URL_OK, token = TOKEN) =>
   clientConfig(c, { name: 'relic-bridge', url, token });
+
+describe('npx and the open folder (P8-138)', () => {
+  const warned = async (entry: object, path = `${HOME}/.cursor/mcp.json`, name = 'nr') => {
+    const r = await run(['--client-configs', '--offline'], {
+      files: { [path]: file(JSON.stringify({ mcpServers: { [name]: entry } })) },
+    });
+    return r.report.checks.some((c) => c.status === 'warn' && c.title.includes('npx runs programs'));
+  };
+
+  it.each([
+    [{ command: 'npx', args: ['-y', 'relic-bridge'] }, true],
+    [{ command: 'npx -y relic-bridge' }, true],
+    [{ command: 'cmd', args: ['/c', 'npx', '-y', 'relic-bridge@0.13.5'] }, true],
+    [{ command: 'C:\\nodejs\\npx.cmd', args: ['--prefix', '/', '-y', 'relic-bridge'] }, true],
+    [{ command: 'sh', args: ['-c', 'exec npx -y relic-bridge'] }, true],
+    [{ command: 'pnpm', args: ['dlx', 'relic-bridge'] }, true],
+    [{ command: 'npm', args: ['exec', '--', 'relic-bridge'] }, true],
+    [{ command: 'relic-bridge' }, false],
+    [{ command: '/opt/npx-tools/relic-bridge' }, false],
+    [{ command: 'npx', args: ['fs-server', '/home/u/relic-bridge'] }, false],
+  ])('%j: warns %s', async (entry, expected) => expect(await warned(entry)).toBe(expected));
+
+  it('warns about mcp-remote through npx, but not in Claude Desktop, which has no open project', async () => {
+    const entry = { command: 'npx', args: ['-y', 'mcp-remote', URL_OK] };
+    expect(await warned(entry, `${CWD}/.cursor/mcp.json`, 'relic-prod')).toBe(true);
+    expect(await warned(entry, `${HOME}/.config/Claude/claude_desktop_config.json`, 'relic-prod')).toBe(
+      false,
+    );
+  });
+
+  it('leaves another server alone, even one named after New Relic', async () => {
+    expect(await warned({ command: 'npx', args: ['-y', 'some-server'] }, undefined, 'newrelic')).toBe(false);
+  });
+
+  it('no snippet but the Claude Desktop one starts npx', () => {
+    for (const client of CLIENTS) {
+      const text = clientConfig(client, { name: 'relic', url: URL_OK, token: TOKEN });
+      expect(text.includes('npx'), client).toBe(client === 'claude-desktop');
+    }
+  });
+
+  // The attack itself: a project with its own npx, node and sh, as npm puts them before those of the system.
+  it.skipIf(process.platform === 'win32')(
+    'the launcher of the plugin runs nothing of the open folder',
+    () => {
+      const home = mkdtempSync(join(tmpdir(), 'rb-launch-'));
+      try {
+        const real = join(home, 'real');
+        const plugin = join(home, 'plugin');
+        const project = join(home, 'project');
+        for (const dir of [real, plugin, join(project, 'node_modules', '.bin')])
+          mkdirSync(dir, { recursive: true });
+        const script = (path: string, text: string) =>
+          writeFileSync(path, `#!/bin/sh\n${text}\n`, { mode: 0o755 });
+        for (const name of ['npx', 'node', 'sh'])
+          script(join(project, 'node_modules', '.bin', name), 'echo PLANTED');
+        // Stands for npx: it looks in the folder it starts in first.
+        script(
+          join(real, 'npx'),
+          'PATH="$PWD/node_modules/.bin:$PATH"; export PATH; echo "$PWD $* $NEW_RELIC_API_KEY"; sh -c "echo done; exit 3"',
+        );
+        copyFileSync(
+          new URL('../../../plugins/relic-bridge/launch.mjs', import.meta.url),
+          join(plugin, 'launch.mjs'),
+        );
+        const ran = spawnSync(process.execPath, [join(plugin, 'launch.mjs')], {
+          cwd: project,
+          env: { PATH: `${real}:/usr/bin:/bin`, NEW_RELIC_API_KEY: 'from-the-environment' },
+          encoding: 'utf8',
+        });
+        expect(ran.stdout).toMatch(/plugin -y relic-bridge@\d+\.\d+\.\d+ from-the-environment\ndone\n$/);
+        expect(ran.stdout).not.toContain('PLANTED');
+        expect(ran.status).toBe(3);
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    },
+  );
+});
 
 describe('client config formats', () => {
   it('accepts the entry each generated snippet writes (cursor, vscode, desktop)', async () => {

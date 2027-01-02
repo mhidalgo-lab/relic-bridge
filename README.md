@@ -25,7 +25,7 @@ only a **User API key** — no account-level MCP enablement required.
 
 **Local stdio:**
 
-- **Local stdio** (`npx`): your MCP client starts the server; one connection from env vars, or one project per
+- **Local stdio** (`npm install -g`): your MCP client starts the server; one connection from env vars, or one project per
   process from a YAML file.
 - **Secure by default:** read-only tools, query limits, redacted logs, documented [threat model](docs/THREAT_MODEL.md).
   The key is read from the environment (`${VAR}` references in YAML) and is never a tool argument.
@@ -85,14 +85,17 @@ review, performance and cost checks, a documentation site, a support policy and 
 ## Install
 
 Node.js 24.11 or later and a New Relic **User** API key. The simplest setup is a local stdio server that your MCP
-client starts (the same CLI also offers `serve` for self-hosting, management commands, an OS keychain and `doctor`):
+client starts (the same CLI also offers `serve` for self-hosting, management commands, an OS keychain and `doctor`).
+Install the program once and let the client start `relic-bridge`, not `npx`: a client starts the server in the open
+project, and npx runs what that folder brings along (`node_modules/.bin`, `.npmrc`), with your key.
 
 ```sh
+npm install -g relic-bridge
 claude mcp add relic \
   --env NEW_RELIC_API_KEY=<your User key> \
   --env NEW_RELIC_ACCOUNT_ID=1234567 \
   --env NEW_RELIC_REGION=US \
-  -- npx -y relic-bridge
+  -- relic-bridge
 ```
 
 Other clients and the multi-project YAML mode: [local quickstart](docs/guide/quickstart-local.md). Releases are

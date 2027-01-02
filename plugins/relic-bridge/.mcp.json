@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "relic": {
-      "command": "npx",
-      "args": ["-y", "relic-bridge"],
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/launch.mjs"],
       "env": {
         "NEW_RELIC_API_KEY": "${NEW_RELIC_API_KEY:-}",
         "NEW_RELIC_ACCOUNT_ID": "${NEW_RELIC_ACCOUNT_ID:-}",

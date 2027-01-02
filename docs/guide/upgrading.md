@@ -24,10 +24,16 @@ releases you skip.
 
 | Mode | Steps |
 |---|---|
-| Local stdio (`npx relic-bridge`) | Pin the version in the client config (`npx -y relic-bridge@<version>`) or update the global install (`npm install -g relic-bridge@<version>`), then restart the MCP client so it starts the new process. |
+| Local stdio | `npm install -g relic-bridge@<version>` (the plugin pins its own version: update the plugin), then restart the MCP client so it starts the new process. |
 | `serve` from npm | `npm install -g relic-bridge@<version>`, restart the service. Migrations run on start. |
 | Docker | Change the image tag (`ghcr.io/mhidalgo-lab/relic-bridge:<version>`, verify it as in [verify a release](verify-release.md)), recreate the container. Migrations run on start. |
 | Cloudflare Worker | `git fetch --tags && git checkout v<version>`, `pnpm install`, `pnpm cf:setup --plan <your plan>` ([updating](cloudflare-deploy.md#updating)). The first request into a new isolate applies pending D1 migrations. |
+
+**Entries that start `npx` must be changed by hand.** An MCP client starts the server in the open project, and npx runs
+what that folder brings along, so a project of somebody else could get the secrets of the entry. Run
+`npm install -g relic-bridge` and use `relic-bridge` as the command, keeping the arguments after the package name and the
+`env` block ([quickstart](quickstart-local.md#install)). `relic-bridge doctor --client-configs` finds such entries in the
+files it reads.
 
 Then:
 

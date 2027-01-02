@@ -6,7 +6,7 @@ same for everyone; running a tool always needs a credential.
 
 ## Local (stdio): setup mode
 
-`npx -y relic-bridge` with no configuration at all (no `NEW_RELIC_API_KEY`, no `NEW_RELIC_ACCOUNT_ID`, no `--config` /
+`relic-bridge` with no configuration at all (no `NEW_RELIC_API_KEY`, no `NEW_RELIC_ACCOUNT_ID`, no `--config` /
 `RB_CONFIG`; empty values and `${VAR}` references the client did not expand count as not set) starts in setup mode:
 
 - `initialize` and `tools/list` work and list the read-only tools with their real schemas;
@@ -16,6 +16,9 @@ same for everyone; running a tool always needs a credential.
 
 A partial configuration (a key without an account id, a key that isn't a User key, a broken YAML file) still stops the
 server with its own error, so a mistake is not hidden behind setup mode.
+
+A client that builds an entry from the MCP Registry may start it with `npx`. Change it to the installed program
+([quickstart](quickstart-local.md#install)): npx runs what the open project folder brings along, with your key.
 
 ## Self-hosted server: `RB_PUBLIC_TOOL_CATALOG` (off by default)
 

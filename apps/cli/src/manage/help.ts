@@ -14,7 +14,8 @@ Usage:
                     fix for every problem, never a secret. Exit 1 when a check fails.
                     --fix applies the one safe local fix (database file mode to 0600) and says so.
                     --client-configs checks the relic-bridge entry in your MCP client files;
-                    with --remote, a token in --token-file or RB_TOKEN is tested too.
+                    it warns about entries started with npx; with --remote, a token in
+                    --token-file or RB_TOKEN is tested too.
   relic-bridge admin-token generate
   relic-bridge user add --email <e> [--name <n>] [--role owner|admin|member] | user list
   relic-bridge user unbind <id> [--confirm <email>]

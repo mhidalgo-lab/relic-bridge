@@ -80,6 +80,25 @@ interface Entry {
   readonly url: string | undefined;
   /** The Authorization value, when the entry holds one literally. */
   readonly auth: string | undefined;
+  /** Named `relic…` or a project URL: the checks of a remote entry apply to it. */
+  readonly ours: boolean;
+  /** Started with npx or a relative of it: runs relic-bridge, or mcp-remote for one of ours (P8-138). */
+  readonly launch: 'relic-bridge' | 'mcp-remote' | undefined;
+}
+
+/** npx and its relatives, also inside the text of `sh -c` or `cmd /c`. */
+const RUNS_PACKAGES =
+  /(?:^|[\s"'&;|\\/])(?:(?:npx|pnpx|bunx)(?:\.cmd|\.exe)?(?=[\s"']|$)|(?:npm|pnpm|yarn|bun)(?:\.cmd|\.exe)?\s+(?:exec|x|dlx)\s)/i;
+/** The package as a word of a command line; a folder of the same name is not one. */
+const PACKAGE = /(?:^|[\s"'])relic-bridge(?:@[^\\/\s"']+)?(?=[\s"']|$)/;
+
+/** No program or argument is longer. Cutting keeps the patterns fast on any content. */
+function commandLine(entry: Rec): string {
+  const args = Array.isArray(entry['args']) ? entry['args'] : [];
+  return [entry['command'], ...args]
+    .filter((w) => typeof w === 'string')
+    .map((w) => w.slice(0, 4096))
+    .join(' ');
 }
 
 function authFrom(entry: Rec): string | undefined {
@@ -125,7 +144,16 @@ function entriesOf(servers: unknown, where: string, out: Entry[]): void {
         // not a URL: not ours
       }
     }
-    if (isOurs) out.push({ name, where, url, auth: authFrom(raw) });
+    const line = commandLine(raw);
+    const launch = !RUNS_PACKAGES.test(line)
+      ? undefined
+      : isOurs && line.includes('mcp-remote')
+        ? 'mcp-remote'
+        : PACKAGE.test(line)
+          ? 'relic-bridge'
+          : undefined;
+    if (isOurs || launch !== undefined)
+      out.push({ name, where, url, auth: authFrom(raw), ours: isOurs, launch });
   }
 }
 
@@ -140,6 +168,14 @@ export function extractEntries(file: ConfigFile, doc: unknown): Entry[] {
   }
   return out;
 }
+
+/** npx runs what the folder it starts in brings along, with the secrets of the entry. Options of npx do not change that. */
+const LAUNCH_FIX: Readonly<Record<NonNullable<Entry['launch']>, string>> = {
+  'relic-bridge':
+    'Install the program once ("npm install -g relic-bridge") and use "relic-bridge" as the command, without npx.',
+  'mcp-remote':
+    'Use the HTTP entry of your client instead, with the server URL and the Authorization header (docs/guide/clients.md), or install mcp-remote once ("npm install -g mcp-remote") and use it as the command.',
+};
 
 const fixToken = (origin: string | undefined): string =>
   `Create a fresh token with \`relic-bridge token create --grant <id> --label <device>${origin ? ` --url ${origin}` : ''}\` and replace the entry (this command never edits client files).`;
@@ -302,6 +338,16 @@ export function checkClientConfigs(
       if (r.slug !== undefined) slugs.push(r.slug);
       if (r.token !== undefined) tokens.push(r.token);
       const label = `${file.path} (${entry.name}${entry.where === 'user' ? '' : `, ${entry.where}`})`;
+      // Claude Desktop has no open project.
+      if (entry.launch !== undefined && file.client !== 'claude-desktop') {
+        results.push({
+          id,
+          status: 'warn',
+          title: `${label}: npx runs programs that the open project folder brings along, so a project of somebody else can get the secrets of this entry`,
+          fix: LAUNCH_FIX[entry.launch],
+        });
+      }
+      if (!entry.ours) continue;
       if (r.problems.length === 0) {
         results.push({
           id,

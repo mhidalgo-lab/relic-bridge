@@ -35,7 +35,8 @@ transitive-only updates do not count: write a changeset by hand for one that mat
 ## What this repository provides
 
 - `pnpm version-packages`: `changeset version`, `release.ts sync-version` (the version in `packages/core/src/version.ts`,
-  `server.json` and the plugin manifests; `pnpm lint` checks them) and the database fixture below.
+  `server.json`, the plugin manifests and the version `plugins/relic-bridge/launch.mjs` pins; `pnpm lint` checks them) and
+  the database fixture below.
 - `pnpm release:check`: what must pass before the package is packed. It leaves the build without test hooks in place.
 - `pnpm smoke:docker --image <tag>`: the test of the built image (`scripts/docker-smoke.sh`).
 - `Dockerfile`: the build stage runs on the builder's platform and the last stage only copies files, so arm64 needs no

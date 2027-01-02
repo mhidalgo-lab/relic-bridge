@@ -39,6 +39,7 @@ const mdFiles = [
 const allFiles = [
   ...mdFiles,
   `${PLUGIN}/.mcp.json`,
+  `${PLUGIN}/launch.mjs`,
   `${PLUGIN}/mcp-remote.example.json`,
   `${PLUGIN}/.claude-plugin/plugin.json`,
   `${ROOT}.claude-plugin/marketplace.json`,
@@ -96,8 +97,10 @@ describe('MCP config', () => {
   ] as Server;
 
   it('runs relic-bridge over stdio with the key taken from the environment', () => {
-    expect(local.command).toBe('npx');
-    expect(local.args).toEqual(['-y', 'relic-bridge']);
+    // P8-138: not npx in the open project. The launcher leaves it first (apps/cli/test/doctor-clients.test.ts).
+    expect(local.command).toBe('node');
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the client fills it in.
+    expect(local.args).toEqual(['${CLAUDE_PLUGIN_ROOT}/launch.mjs']);
     // P8-119: empty defaults, so an unset variable starts the server in setup mode instead of failing to connect.
     expect(local.env?.['NEW_RELIC_API_KEY']).toBe('${NEW_RELIC_API_KEY:-}');
     expect(local.env?.['NEW_RELIC_ACCOUNT_ID']).toBe('${NEW_RELIC_ACCOUNT_ID:-}');

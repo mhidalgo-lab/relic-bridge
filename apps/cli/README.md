@@ -8,17 +8,21 @@ API key. Read-only tools, query limits, untrusted-data envelopes and secret reda
 
 Requires Node.js 24.11 or later. The package is a local stdio MCP server that your MCP client starts. The same CLI also provides `relic-bridge serve`
 (self-hosted HTTP server), management commands for projects, grants and device tokens, `doctor` diagnostics and OS
-keychain storage for keys:
+keychain storage for keys.
+Install the program once and let the client start `relic-bridge`, not `npx`: a client starts the server in the open
+project, and npx runs what that folder brings along (`node_modules/.bin`, `.npmrc`), with your key.
 
 ```sh
+npm install -g relic-bridge
 claude mcp add relic \
   --env NEW_RELIC_API_KEY=<your User key> \
   --env NEW_RELIC_ACCOUNT_ID=1234567 \
   --env NEW_RELIC_REGION=US \
-  -- npx -y relic-bridge
+  -- relic-bridge
 ```
 
-JSON-config clients use `"command": "npx", "args": ["-y", "relic-bridge"]` with the same `env` block.
+JSON-config clients use `"command": "relic-bridge"`, without `args`, with the same `env` block. If you have an entry
+that starts `npx`, change it.
 
 ## Documentation
 

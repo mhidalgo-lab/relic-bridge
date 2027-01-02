@@ -3,8 +3,8 @@
   "mcpServers": {
     "relic": {
       "type": "stdio",
-      "command": "npx",
-      "args": ["-y", "relic-bridge"]
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/plugins/relic-bridge/launch.mjs"]
     }
   }
 }

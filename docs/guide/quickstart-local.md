@@ -8,6 +8,18 @@ work. Use a dedicated key ([security basics](security-basics.md)).
 Your region is where your account lives: `US` for `one.newrelic.com`, `EU` for `one.eu.newrelic.com`, `JP` if New
 Relic set you up in Japan. Your account id is shown in the account picker of the New Relic UI.
 
+## Install
+
+```sh
+npm install -g relic-bridge
+```
+
+Let the client start the installed `relic-bridge`, not `npx`. A client starts the server in the open project, and npx runs
+what that folder brings along (`node_modules/.bin`, also for its own shell, and `.npmrc`), so a project of somebody else
+could get your key. Options of npx such as `--prefix` do not change that. If a client cannot find the program (desktop
+apps do not use your shell's `PATH`), give its full path as `command` (`which relic-bridge`; on Windows
+`where.exe relic-bridge`, the `.cmd` file). Update it with `npm install -g relic-bridge@<version>`.
+
 ## 1. One account: env mode
 
 Give the client the key, your account id and the region (`US`, `EU` or `JP`) in the server's `env` block. Clients
@@ -20,7 +32,7 @@ claude mcp add relic \
   --env NEW_RELIC_API_KEY=<your User key> \
   --env NEW_RELIC_ACCOUNT_ID=1234567 \
   --env NEW_RELIC_REGION=US \
-  -- npx -y relic-bridge
+  -- relic-bridge
 ```
 
 **JSON config** (Claude Desktop, Cursor and others use this shape; VS Code differs, see the [client guides](clients.md))
@@ -29,8 +41,7 @@ claude mcp add relic \
 {
   "mcpServers": {
     "relic": {
-      "command": "npx",
-      "args": ["-y", "relic-bridge"],
+      "command": "relic-bridge",
       "env": {
         "NEW_RELIC_API_KEY": "<your User key>",
         "NEW_RELIC_ACCOUNT_ID": "1234567",
@@ -62,7 +73,7 @@ Add one MCP server per project, each with its own key variable:
 ```sh
 claude mcp add relic-acme \
   --env NEW_RELIC_API_KEY_ACME=<acme User key> \
-  -- npx -y relic-bridge --project acme --config /home/you/.config/relic-bridge/relic-bridge.yaml
+  -- relic-bridge --project acme --config /home/you/.config/relic-bridge/relic-bridge.yaml
 ```
 
 Use an absolute path for `--config`: the client decides the working directory.

@@ -13,7 +13,8 @@ key. Machine-readable descriptions: [`server.json`](server.json) (MCP Registry),
 
 **Install** (pick one):
 
-- **npm, stdio:** `npx -y relic-bridge` started by your MCP client ([local quickstart](docs/guide/quickstart-local.md)).
+- **npm, stdio:** `npm install -g relic-bridge`, then `relic-bridge` started by your MCP client, without npx, which runs
+  what the open project folder brings along ([local quickstart](docs/guide/quickstart-local.md)).
 - **Claude Code plugin** (server config, skills and slash commands):
   `/plugin marketplace add mhidalgo-lab/relic-bridge`, then `/plugin install relic-bridge@relic-bridge`
   ([plugin guide](docs/guide/claude-code-plugin.md)).

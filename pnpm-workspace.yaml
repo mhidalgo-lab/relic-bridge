@@ -27,7 +27,7 @@ overrides:
   # (GHSA-wq5f-xc86-pv6w, librsvg). sharp is not in any shipped artifact.
   sharp: 0.35.6
   # @changesets/cli > launch-editor (GHSA-pqg4-j6r4-53mv).
-  shell-quote: 1.12.0
+  shell-quote: 1.12.1
   # vite/postcss/jsdom/css-tree (GHSA-68fv-2mgg-jv7q).
   source-map-js: 1.3.0
   # Docs site only: @astrojs/starlight > expressive-code > postcss-nested 6 > postcss-selector-parser 6 (GHSA-rj75-hqrm-r3gf,

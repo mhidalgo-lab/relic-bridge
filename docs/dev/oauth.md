@@ -462,7 +462,8 @@ with an expiry). Outside the provider's namespace: `oauth-code:<sha256(code)>` (
   defects, remembered approvals (used, HEAD, other user / resource / scope, forget, revoked grant), audit rows. On memory
   (`consent.test.ts`), SQLite (`apps/cli/test/consent-sqlite.test.ts`) and the Worker (D1). Pages: axe-core and escaping
   in `packages/admin-ui/test/consent.test.tsx`. Browser: `e2e/oauth.spec.ts` (Chromium, 1280 px and 320 px; fails on
-  CSP violations, so a missing `form-action` source breaks it).
+  CSP violations, so a missing `form-action` source breaks it). It checks that an app that registered itself is asked
+  every time; the remembered apps page uses a row written to the test database (P8-136).
 - (P5-05) `packages/http-app/test/authz/oauth-lifecycle-suite.ts` — default and absolute lifetimes, grant-expiry cap,
   rotation and reuse (family revoked, audited), refused refresh doesn't burn the token, 6 concurrent refreshes, forged
   refresh token, refusal at issuance (revoked grant, disabled user and project, revoked grant before the code exchange),

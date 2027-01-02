@@ -422,6 +422,7 @@ Generated from task front matter (`pnpm tasks index`). Status lives in each task
 | P8-132 | [Tool eval - grade an entity lookup as a detour, and date the baseline](tasks/phase-8-hardening-launch/P8-132-eval-lookup-grading.md) | medium | P6-13 | review |
 | P8-133 | [Client compatibility page - Tasks are served on stdio and pass-through](tasks/phase-8-hardening-launch/P8-133-tasks-compatibility-docs.md) | low | P7-22 | review |
 | P8-135 | [Clear the failing dependency audit (ws, four advisories)](tasks/phase-8-hardening-launch/P8-135-ws-advisory.md) | high | — | review |
+| P8-136 | [Browser tests - repair the OAuth run and cover the "Change key" page](tasks/phase-8-hardening-launch/P8-136-browser-tests.md) | medium | P8-65 | review |
 | P8-138 | [Start the server outside the open project folder](tasks/phase-8-hardening-launch/P8-138-launch-outside-project.md) | high | — | review |
 
 ### Phase 9

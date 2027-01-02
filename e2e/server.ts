@@ -8,6 +8,7 @@ import { createServer, type Server } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import {
   createMockIdp,
   MOCK_CLIENT_ID,
@@ -30,6 +31,8 @@ export interface TestServer {
   readonly adminToken: string;
   /** One-use link that makes the first sign-in the owner. */
   setupLink(): Promise<string>;
+  /** Write one `kv` row straight into the server's database, for state a loopback client cannot create. */
+  putKv(key: string, value: string): void;
   stop(): Promise<void>;
 }
 
@@ -152,6 +155,14 @@ export async function startServer(extraEnv: Readonly<Record<string, string>> = {
       });
       if (res.status !== 201) throw new Error(`setup link: ${res.status}`);
       return ((await res.json()) as { data: { url: string } }).data.url;
+    },
+    putKv(key, value) {
+      const db = new DatabaseSync(join(tmp, 'rb.db'), { timeout: 5000 });
+      try {
+        db.prepare('INSERT INTO kv (key, value, expires_at) VALUES (?, ?, NULL)').run(key, value);
+      } finally {
+        db.close();
+      }
     },
     async stop() {
       child.removeAllListeners('exit');

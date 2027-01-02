@@ -7,6 +7,7 @@ import v0_10 from './fixtures/db/v0.10.json' with { type: 'json' };
 import v0_11 from './fixtures/db/v0.11.json' with { type: 'json' };
 import v0_12 from './fixtures/db/v0.12.json' with { type: 'json' };
 import v0_13 from './fixtures/db/v0.13.json' with { type: 'json' };
+import v0_14 from './fixtures/db/v0.14.json' with { type: 'json' };
 
 /** One per published minor (and the minor a pending version PR releases), oldest first. */
-export const FIXTURES = [v0_7, v0_8, v0_9, v0_10, v0_11, v0_12, v0_13] as const;
+export const FIXTURES = [v0_7, v0_8, v0_9, v0_10, v0_11, v0_12, v0_13, v0_14] as const;

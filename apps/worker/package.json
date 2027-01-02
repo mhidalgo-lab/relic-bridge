@@ -15,7 +15,7 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.13.2",
-    "@cloudflare/workers-types": "5.20261223.1",
+    "@cloudflare/workers-types": "5.20261227.1",
     "@modelcontextprotocol/client": "2.6.0",
     "fast-check": "4.11.1",
     "vitest": "5.1.2",
